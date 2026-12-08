@@ -779,6 +779,18 @@
                     <section class="control-group nested-control-group track-step-fill-group pattern-settings-envelope" aria-labelledby="track-envelope-title">
                       <div class="control-group-head">
                         <h3 id="track-envelope-title">Envelope / Window</h3>
+                        <div class="pattern-envelope-actions">
+                          <button id="track-envelope-copy" type="button" aria-label="Copy envelope settings" title="Copy envelope settings">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                              <path d="M16 1H2v16h2V3h12zm5 4H6v18h15zm-2 16H8V7h11z" />
+                            </svg>
+                          </button>
+                          <button id="track-envelope-paste" type="button" aria-label="Paste envelope settings" title="Paste envelope settings" disabled>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                              <path d="M21 2h-6.18C14.4.84 13.3 0 12 0S9.6.84 9.18 2H3v20h18zm-9 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1m7 18H5V4h2v3h10V4h2z" />
+                            </svg>
+                          </button>
+                        </div>
                       </div>
                       <canvas id="track-envelope-visualizer" class="track-envelope-visualizer" width="520" height="112" aria-label="Envelope shape visualizer"></canvas>
                       <div class="track-envelope-type-stack">

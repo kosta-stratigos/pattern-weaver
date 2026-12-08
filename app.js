@@ -257,6 +257,8 @@ const ui = {
   trackPitchVariationLockButtons: Array.from(document.querySelectorAll("[data-pitch-variation-lock]")),
   trackPitchVariationAmount: document.querySelector("#track-pitch-variation-amount"),
   trackPitchVariationAmountValue: document.querySelector("#track-pitch-variation-amount-value"),
+  trackEnvelopeCopy: document.querySelector("#track-envelope-copy"),
+  trackEnvelopePaste: document.querySelector("#track-envelope-paste"),
   trackEnvelopeAttack: document.querySelector("#track-envelope-attack"),
   trackEnvelopeAttackValue: document.querySelector("#track-envelope-attack-value"),
   trackEnvelopeAttackField: document.querySelector("#track-envelope-attack-field"),
@@ -3326,6 +3328,7 @@ const state = {
   selectedStepKeys: new Set(),
   pitchRangeAnchorMidi: null,
   copiedTrackPattern: null,
+  copiedTrackEnvelope: null,
   currentTransportStep: -1,
   currentSampleName: "",
   mixVolume: 0.9,
@@ -10578,6 +10581,13 @@ ui.trackPitchVariationLockButtons.forEach((button) => {
 ui.trackPitchVariationAmount.addEventListener("input", () => updateSelectedTrackPatternVariation("pitchVariation", {
   amount: Number(ui.trackPitchVariationAmount.value),
 }));
+ui.trackEnvelopeCopy.addEventListener("click", () => {
+  state.copiedTrackEnvelope = normalizeTrackEnvelope(getSelectedTrackPattern().envelope);
+  ui.trackEnvelopePaste.disabled = false;
+});
+ui.trackEnvelopePaste.addEventListener("click", () => {
+  if (state.copiedTrackEnvelope) updateSelectedTrackEnvelope(state.copiedTrackEnvelope);
+});
 ui.trackEnvelopeModeButtons.forEach((button) => {
   button.addEventListener("click", () => updateSelectedTrackEnvelope({ mode: button.dataset.trackEnvelopeMode }));
 });
