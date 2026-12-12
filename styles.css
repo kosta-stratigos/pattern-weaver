@@ -2507,9 +2507,18 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .step.active {
-  background: linear-gradient(135deg, var(--track-color), rgba(255, 175, 95, 0.8));
+  --step-fill-alpha: 100%;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--track-color) var(--step-fill-alpha), transparent),
+    color-mix(in srgb, rgba(255, 175, 95, 0.8) var(--step-fill-alpha), transparent)
+  );
   color: #04110f;
   border-color: transparent;
+}
+
+.step.active.probability-skipped {
+  --step-fill-alpha: 20%;
 }
 
 .step.selected {

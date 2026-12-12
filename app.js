@@ -302,6 +302,7 @@ const ui = {
   sequencerPasteTrack: document.querySelector("#sequencer-paste-track"),
   sequencerShiftLeft: document.querySelector("#sequencer-shift-left"),
   sequencerShiftRight: document.querySelector("#sequencer-shift-right"),
+  sequencerClearSteps: document.querySelector("#sequencer-clear-steps"),
   sequencerDeselectAll: document.querySelector("#sequencer-deselect-all"),
   sequencerModeStep: document.querySelector("#sequencer-mode-step"),
   sequencerModePitch: document.querySelector("#sequencer-mode-pitch"),
@@ -442,6 +443,7 @@ const VOICE_FILE_VERSION = 1;
 const SESSION_FILE_TYPE = "pattern-weaver.session";
 const SESSION_FILE_VERSION = 1;
 const DEFAULT_SESSION_NAME = "Untitled Session";
+const DEFAULT_MIXER_VOLUME = 0.5;
 const TRANSPOSE_MODES = ["octave", "semitone"];
 const TRANSPOSE_OCTAVE_RANGE = 4;
 const TRANSPOSE_SEMITONE_RANGE = 12;
@@ -1586,7 +1588,7 @@ class PlaybackLayer {
     this.synthScopeAnalyser.connect(this.synthScopeSink);
     this.synthScopeSink.connect(audioContext.destination);
     this.output = audioContext.createGain();
-    this.output.gain.value = 0.9;
+    this.output.gain.value = this.state.mixVolume;
     this.masterAnalyser = audioContext.createAnalyser();
     this.masterAnalyser.fftSize = 2048;
     this.masterAnalyser.smoothingTimeConstant = 0;
@@ -3001,7 +3003,10 @@ class TransportLayer {
         playbackState.lastTriggeredPitchMidi = null;
       }
       const rawStepActive = Boolean(patternForPlayback.pattern[cellIndex]);
-      const stepActive = rawStepActive && Math.random() * 100 <= patternForPlayback.stepProbability;
+      const stepActive = rawStepActive && passesStepPlaybackProbability(patternForPlayback, cellIndex, { consume: true });
+      if (playbackState) {
+        playbackState.lastStepProbabilityResult = rawStepActive ? { pattern: patternForPlayback, passed: stepActive } : null;
+      }
       if (!isTrackAudible(track)) return;
       let resolvedSliceIndex = null;
       const getSliceIndex = () => {
@@ -3048,7 +3053,6 @@ class TransportLayer {
         if (!Number.isFinite(nextTriggerTime) || nextTriggerTime < trackTriggerTime - loopPeriod) {
           nextTriggerTime = trackTriggerTime;
         }
-        let triggeredLoop = false;
         while (nextTriggerTime < scheduleWindowEnd) {
           const sliceIndex = getSliceIndex();
           this.playbackLayer.triggerTrack(track, nextTriggerTime, sliceIndex, loopPeriod, {
@@ -3056,7 +3060,6 @@ class TransportLayer {
             pitchSemitones: loopingPitchSemitones,
           });
           nextTriggerTime += loopPeriod;
-          triggeredLoop = true;
         }
         if (playbackState) {
           playbackState.nextLoopingTriggerTime = nextTriggerTime;
@@ -3064,7 +3067,7 @@ class TransportLayer {
           playbackState.lastTriggeredPitchMidi = loopPitchMidi;
           playbackState.lastHeldPitchMidi = null;
         }
-        if (triggeredLoop) indicateTrackPlayback(track, sliceIndex);
+        if (resolvedSliceIndex != null) indicateTrackPlayback(track, resolvedSliceIndex);
         return;
       }
 
@@ -3145,7 +3148,7 @@ function createTrack(id) {
     scaleMode: DEFAULT_TRACK_SCALE_MODE,
     muted: false,
     solo: false,
-    volume: 0.85,
+    volume: DEFAULT_MIXER_VOLUME,
     pan: 0,
     patterns: Array.from({ length: TRACK_PATTERN_COUNT }, (_, index) => createTrackPattern(index + 1, id - 1)),
   };
@@ -3331,13 +3334,14 @@ const state = {
   copiedTrackEnvelope: null,
   currentTransportStep: -1,
   currentSampleName: "",
-  mixVolume: 0.9,
+  mixVolume: DEFAULT_MIXER_VOLUME,
   composer: createDefaultComposerState(),
   patternSwitcher: createDefaultPatternSwitcherState(),
   momentaryEffects: createDefaultMomentaryEffectsState(),
 };
 
 const sampleCache = new Map();
+const pendingStepProbabilityRolls = new WeakMap();
 const momentaryHeldEffectKeys = new Set();
 const momentarySpinGestureTrackIndexes = new Set();
 const momentarySpinSnapAnimations = new Map();
@@ -3602,6 +3606,16 @@ function rotateSelectedTrackPattern(direction) {
 
   refreshAfterSequencerTrackOperation(state.selectedTrackIndex, { resetPlayback: false });
   setDiagnostics(`${formatTrackName(track, state.selectedTrackIndex)} shifted ${direction < 0 ? "left" : "right"}.`, "ok");
+}
+
+function clearSelectedTrackSteps() {
+  const track = getSelectedTrack();
+  const pattern = getTrackPlaybackPattern(track) ?? getTrackPattern(track);
+  pattern.pattern.fill(false);
+  pattern.stepPitches.fill(null);
+  syncStepFillSettingsFromGrid(track, pattern);
+  refreshAfterSequencerTrackOperation();
+  setDiagnostics(`${formatTrackName(track, state.selectedTrackIndex)} steps cleared.`, "ok");
 }
 
 function deselectAllSteps() {
@@ -4982,6 +4996,7 @@ function createTrackPlaybackState(track = createTrack(1), pattern = getTrackPatt
     patternIndex: activePattern.playbackMode === "reverse" ? Math.max(0, visibleCellCount - 1) : 0,
     patternDirection: activePattern.playbackMode === "reverse" ? -1 : 1,
     lastPatternIndex: -1,
+    lastStepProbabilityResult: null,
     lastTriggeredPatternIndex: -1,
     lastTriggeredPitchMidi: null,
     lastScheduledSlot: -1,
@@ -5093,6 +5108,7 @@ function syncTrackPlaybackStateForPatternSwitch(trackIndex, previousPattern = nu
   const mappedIndex = resetToStart ? 0 : mapPatternSwitchIndex(sourceIndex, sourceCellCount, targetCellCount);
   playbackState.patternIndex = mappedIndex;
   playbackState.lastPatternIndex = mappedIndex;
+  playbackState.lastStepProbabilityResult = null;
   playbackState.lastTriggeredPatternIndex = -1;
   playbackState.lastTriggeredPitchMidi = null;
   playbackState.lastScheduledSlot = -1;
@@ -5129,6 +5145,7 @@ function syncTrackPlaybackStateToTransport(trackIndex) {
   const playbackState = state.trackPlaybackState[trackIndex] ?? createTrackPlaybackState(track, pattern);
   playbackState.patternIndex = slot;
   playbackState.lastPatternIndex = slot;
+  playbackState.lastStepProbabilityResult = null;
   playbackState.lastTriggeredPatternIndex = -1;
   playbackState.lastTriggeredPitchMidi = null;
   playbackState.lastScheduledSlot = -1;
@@ -5180,7 +5197,7 @@ function normalizeTrack(index, source = {}) {
     scaleMode: normalizeScaleMode(source.scaleMode, fallback.scaleMode),
     muted: Boolean(source.muted),
     solo: Boolean(source.solo),
-    volume: Math.max(0, Math.min(1, Number(source.volume) || fallback.volume)),
+    volume: clampNumber(source.volume ?? fallback.volume, 0, 1, fallback.volume),
     pan: clampPan(source.pan ?? fallback.pan),
     patterns: Array.from({ length: TRACK_PATTERN_COUNT }, (_, patternIndex) =>
       normalizeTrackPattern(
@@ -5619,7 +5636,6 @@ function ensureAudio() {
     state.playback = new PlaybackLayer(state.audioContext, state.sample, state);
     state.transport = new TransportLayer(state.audioContext, state.playback, state);
     state.transport.onStep = updateCurrentStep;
-    state.playback.output.gain.value = state.mixVolume;
     ensureMixerPeakMeterAnimation();
   }
   return state.audioContext.resume().then(() => {
@@ -7067,6 +7083,22 @@ function shouldAdvanceTrackStep(track, baseStep, pattern = getTrackPattern(track
   playbackState.lastScheduledSlot = slot;
   state.trackPlaybackState[track.id - 1] = playbackState;
   return true;
+}
+
+function passesStepPlaybackProbability(pattern, cellIndex, { consume = false } = {}) {
+  const probability = pattern.stepProbability;
+  if (probability <= 0) return false;
+  if (probability >= 100) return true;
+
+  let rolls = pendingStepProbabilityRolls.get(pattern);
+  if (!rolls) {
+    rolls = [];
+    pendingStepProbabilityRolls.set(pattern, rolls);
+  }
+  // Keep the preview roll until playback visits this cell.
+  const roll = rolls[cellIndex] ??= Math.random() * 100;
+  if (consume) rolls[cellIndex] = undefined;
+  return roll < probability;
 }
 
 function resolveTrackPatternStep(track, { advance = false, pattern = getTrackPattern(track), scheduleSlot = null } = {}) {
@@ -8891,15 +8923,26 @@ function resetChopSampleDrag() {
 
 function updateCurrentStep(activeStep = -1) {
   state.currentTransportStep = activeStep;
+  const playbackPatterns = state.tracks.map(getTrackPlaybackPattern);
   ui.patternGrid.querySelectorAll(".step").forEach((button) => {
-    if (activeStep < 0) {
-      button.classList.remove("current");
-      return;
-    }
     const trackIndex = Number(button.dataset.trackIndex);
     const cellIndex = Number(button.dataset.cellIndex);
-    const currentIndex = state.trackPlaybackState[trackIndex]?.lastPatternIndex ?? -1;
-    button.classList.toggle("current", cellIndex === currentIndex);
+    const playbackState = state.trackPlaybackState[trackIndex];
+    const current = activeStep >= 0 && cellIndex === playbackState?.lastPatternIndex;
+    button.classList.toggle("current", current);
+
+    const pattern = playbackPatterns[trackIndex];
+    const lastResult = playbackState?.lastStepProbabilityResult;
+    const probabilitySkipped = Boolean(pattern && button.classList.contains("active") && (
+      current && lastResult?.pattern === pattern
+        ? !lastResult.passed
+        : !passesStepPlaybackProbability(pattern, cellIndex)
+    ));
+    if (button.classList.contains("probability-skipped") !== probabilitySkipped) {
+      button.classList.toggle("probability-skipped", probabilitySkipped);
+      if (probabilitySkipped) button.setAttribute("aria-description", "Skipped by step playback probability");
+      else button.removeAttribute("aria-description");
+    }
   });
   updatePitchPlaybackHighlights();
   updateComposerGridState();
@@ -9590,6 +9633,9 @@ function renderPattern(activeStep = state.currentTransportStep) {
   ui.patternGrid.innerHTML = "";
   state.tracks.forEach((track, trackIndex) => {
     const displayPattern = getTrackPlaybackPattern(track) ?? getTrackPattern(track);
+    if (trackIndex === state.selectedTrackIndex && ui.sequencerClearSteps) {
+      ui.sequencerClearSteps.disabled = !displayPattern.pattern.some(Boolean);
+    }
     const displayPatternIndex = state.composer.enabled
       ? getComposerAssignedPatternIndex(trackIndex)
       : track.activePatternIndex;
@@ -10293,7 +10339,7 @@ function clearCurrentSessionSettings() {
   state.chopPlayheadPositions = Array.from({ length: TRACK_COUNT }, () => null);
   state.selectedStepKeys.clear();
   state.currentTransportStep = -1;
-  state.mixVolume = 0.9;
+  state.mixVolume = DEFAULT_MIXER_VOLUME;
   state.composer = createDefaultComposerState();
   state.patternSwitcher = createDefaultPatternSwitcherState();
   state.momentaryEffects = createDefaultMomentaryEffectsState();
@@ -10666,6 +10712,7 @@ ui.sequencerCopyTrack?.addEventListener("click", copySelectedTrackPattern);
 ui.sequencerPasteTrack?.addEventListener("click", pasteCopiedTrackPattern);
 ui.sequencerShiftLeft?.addEventListener("click", () => rotateSelectedTrackPattern(-1));
 ui.sequencerShiftRight?.addEventListener("click", () => rotateSelectedTrackPattern(1));
+ui.sequencerClearSteps?.addEventListener("click", clearSelectedTrackSteps);
 ui.sequencerDeselectAll?.addEventListener("click", deselectAllSteps);
 ui.sequencerModeStep?.addEventListener("click", () => setSequencerEditMode("step"));
 ui.sequencerModePitch?.addEventListener("click", () => setSequencerEditMode("pitch"));
