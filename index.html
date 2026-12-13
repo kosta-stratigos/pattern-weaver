@@ -98,9 +98,8 @@
           <div id="workspace-tabs" class="workspace-tabs" role="tablist" aria-label="Workspace Sections">
             <button class="workspace-tab active" type="button" role="tab" aria-selected="true" data-workspace-tab="voices">Voices</button>
             <button class="workspace-tab" type="button" role="tab" aria-selected="false" data-workspace-tab="patterns">Pattern Settings</button>
-            <button class="workspace-tab" type="button" role="tab" aria-selected="false" data-workspace-tab="track-effects">Pattern Effects</button>
+            <button class="workspace-tab" type="button" role="tab" aria-selected="false" data-workspace-tab="track-effects">Effects</button>
             <button class="workspace-tab" type="button" role="tab" aria-selected="false" data-workspace-tab="pattern-switcher">Pattern Switcher</button>
-            <button class="workspace-tab" type="button" role="tab" aria-selected="false" data-workspace-tab="momentary-effects">Momentary Effects</button>
             <button class="workspace-tab" type="button" role="tab" aria-selected="false" data-workspace-tab="composer">Composer</button>
             <button class="workspace-tab" type="button" role="tab" aria-selected="false" data-workspace-tab="session">Session</button>
           </div>
@@ -872,16 +871,13 @@
 
             <section class="workspace-panel workspace-panel-track-effects" data-workspace-panel="track-effects">
               <div class="pattern-effects-layout">
-                <section class="control-group nested-control-group pattern-effects-matrix-panel" aria-labelledby="pattern-effects-matrix-title">
-                  <div class="control-group-head">
-                    <h3 id="pattern-effects-matrix-title">Effects</h3>
-                  </div>
-                  <div id="effects-matrix" class="effects-matrix"></div>
-                </section>
+                <div class="effect-slot-scroll">
+                  <table id="effects-matrix" class="effect-slot-grid" aria-label="Effects slots for each track’s active pattern"></table>
+                </div>
                 <section class="control-group nested-control-group pattern-effect-settings-panel" aria-labelledby="pattern-effect-settings-title">
                   <div class="control-group-head">
-                    <h3 id="pattern-effect-settings-title">Filter</h3>
-                    <p id="pattern-effect-settings-track" class="effect-settings-context">Track 1 • Pattern 1</p>
+                    <h3 id="pattern-effect-settings-title">Effect settings</h3>
+                    <p id="pattern-effect-settings-track" class="effect-settings-context"></p>
                   </div>
                   <div id="pattern-effect-settings-body" class="control-stack pattern-effect-settings-body"></div>
                 </section>
@@ -895,24 +891,6 @@
                   <button id="pattern-switch-instant" type="button" aria-pressed="true">Switch Instantly</button>
                   <button id="pattern-switch-on-one" type="button" aria-pressed="false">Switch on the 1</button>
                 </div>
-              </div>
-            </section>
-
-            <section class="workspace-panel workspace-panel-momentary-effects" data-workspace-panel="momentary-effects">
-              <div class="pattern-effects-layout momentary-effects-layout">
-                <section class="control-group nested-control-group pattern-effects-matrix-panel" aria-labelledby="momentary-effects-matrix-title">
-                  <div class="control-group-head">
-                    <h3 id="momentary-effects-matrix-title">Triggers</h3>
-                  </div>
-                  <div id="momentary-effects-matrix" class="effects-matrix momentary-effects-matrix"></div>
-                </section>
-                <section class="control-group nested-control-group pattern-effect-settings-panel" aria-labelledby="momentary-effect-settings-title">
-                  <div class="control-group-head">
-                    <h3 id="momentary-effect-settings-title">Crackle Settings</h3>
-                    <p id="momentary-effect-settings-track" class="effect-settings-context">Track 1 • Q</p>
-                  </div>
-                  <div id="momentary-effect-settings-body" class="control-stack pattern-effect-settings-body momentary-effect-settings-body"></div>
-                </section>
               </div>
             </section>
 
@@ -1046,7 +1024,7 @@
         </div>
         <div class="control-stack overlay-controls">
           <section class="control-group nested-control-group">
-            <p class="session-clear-message">Clock, Mix, Sequencer, Voices, Patterns, Pattern Effects, Pattern Switcher, Momentary Effects, and Composer settings will be cleared.</p>
+            <p class="session-clear-message">Clock, Mix, Sequencer, Voices, Patterns, Effects, Pattern Switcher, and Composer settings will be cleared.</p>
           </section>
           <div class="action-row">
             <button id="session-clear-cancel" type="button">Cancel</button>
@@ -1088,158 +1066,7 @@
       </section>
     </div>
 
-    <div id="filter-overlay" class="overlay-shell is-hidden" aria-hidden="true">
-      <div class="overlay-backdrop" data-overlay-close="true"></div>
-      <section class="overlay-panel" role="dialog" aria-modal="true" aria-labelledby="filter-overlay-title">
-        <div class="panel-head overlay-head">
-          <div class="panel-head-copy">
-            <h2 id="filter-overlay-title">Filter Settings</h2>
-            <p id="filter-overlay-track"></p>
-          </div>
-          <button id="filter-overlay-close" type="button">Close</button>
-        </div>
-        <div class="control-stack overlay-controls">
-          <label class="compact-field">
-            Frequency
-            <div class="slider-row">
-              <input id="filter-frequency" type="range" min="20" max="16000" step="1" value="1200" />
-              <span id="filter-frequency-value" class="value-pill">1.20 kHz</span>
-            </div>
-          </label>
-          <label class="compact-field">
-            Q
-            <div class="slider-row">
-              <input id="filter-q" type="range" min="0.1" max="20" step="0.1" value="0.8" />
-              <span id="filter-q-value" class="value-pill">0.8</span>
-            </div>
-          </label>
-          <fieldset class="radio-group">
-            <legend>Mode</legend>
-            <label class="radio-chip">
-              <input type="radio" name="filter-type" value="lowpass" checked />
-              <span>LP</span>
-            </label>
-            <label class="radio-chip">
-              <input type="radio" name="filter-type" value="bandpass" />
-              <span>BP</span>
-            </label>
-            <label class="radio-chip">
-              <input type="radio" name="filter-type" value="highpass" />
-              <span>HP</span>
-            </label>
-          </fieldset>
-        </div>
-      </section>
-    </div>
-
-    <div id="delay-overlay" class="overlay-shell is-hidden" aria-hidden="true">
-      <div class="overlay-backdrop" data-delay-overlay-close="true"></div>
-      <section class="overlay-panel" role="dialog" aria-modal="true" aria-labelledby="delay-overlay-title">
-        <div class="panel-head overlay-head">
-          <div class="panel-head-copy">
-            <h2 id="delay-overlay-title">Delay Settings</h2>
-            <p id="delay-overlay-track"></p>
-          </div>
-          <button id="delay-overlay-close" type="button">Close</button>
-        </div>
-        <div class="control-stack overlay-controls">
-          <label class="compact-field">
-            Time
-            <div class="slider-row">
-              <input id="delay-time" type="range" min="40" max="1200" step="1" value="280" />
-              <span id="delay-time-value" class="value-pill">280 ms</span>
-            </div>
-          </label>
-          <label class="compact-field">
-            Repeats
-            <div class="slider-row">
-              <input id="delay-repeats" type="range" min="1" max="5" step="1" value="3" />
-              <span id="delay-repeats-value" class="value-pill">3</span>
-            </div>
-          </label>
-          <label class="compact-field">
-            Decay
-            <div class="slider-row">
-              <input id="delay-decay" type="range" min="100" max="1000" step="10" value="500" />
-              <span id="delay-decay-value" class="value-pill">500 ms</span>
-            </div>
-          </label>
-          <label class="compact-field">
-            Echo Level
-            <div class="slider-row">
-              <input id="delay-echo-level" type="range" min="1" max="10" step="1" value="7" />
-              <span id="delay-echo-level-value" class="value-pill">1.00×</span>
-            </div>
-          </label>
-          <label class="compact-field">
-            Tone
-            <div class="slider-row">
-              <input id="delay-tone" type="range" min="0" max="100" step="1" value="60" />
-              <span id="delay-tone-value" class="value-pill">60% · High-pass</span>
-            </div>
-          </label>
-          <label class="compact-field">
-            Mix
-            <div class="slider-row">
-              <input id="delay-mix" type="range" min="0" max="100" step="1" value="30" />
-              <span id="delay-mix-value" class="value-pill">30%</span>
-            </div>
-          </label>
-        </div>
-      </section>
-    </div>
-
-    <div id="drift-overlay" class="overlay-shell is-hidden" aria-hidden="true">
-      <div class="overlay-backdrop" data-drift-overlay-close="true"></div>
-      <section class="overlay-panel" role="dialog" aria-modal="true" aria-labelledby="drift-overlay-title">
-        <div class="panel-head overlay-head">
-          <div class="panel-head-copy">
-            <h2 id="drift-overlay-title">Drift Settings</h2>
-            <p id="drift-overlay-track"></p>
-          </div>
-          <button id="drift-overlay-close" type="button">Close</button>
-        </div>
-        <div class="control-stack overlay-controls">
-          <label class="compact-field">
-            Rate (s)
-            <input id="drift-rate" type="text" inputmode="decimal" value="1.5" />
-          </label>
-          <label class="compact-field">
-            Amount (+/- %)
-            <div class="slider-row">
-              <input id="drift-amount" type="range" min="0" max="100" step="1" value="35" />
-              <span id="drift-amount-value" class="value-pill">35%</span>
-            </div>
-          </label>
-        </div>
-      </section>
-    </div>
-
-    <div id="swell-overlay" class="overlay-shell is-hidden" aria-hidden="true">
-      <div class="overlay-backdrop" data-swell-overlay-close="true"></div>
-      <section class="overlay-panel" role="dialog" aria-modal="true" aria-labelledby="swell-overlay-title">
-        <div class="panel-head overlay-head">
-          <div class="panel-head-copy">
-            <h2 id="swell-overlay-title">Swell Settings</h2>
-            <p id="swell-overlay-track"></p>
-          </div>
-          <button id="swell-overlay-close" type="button">Close</button>
-        </div>
-        <div class="control-stack overlay-controls">
-          <label class="compact-field">
-            Rate (s)
-            <input id="swell-rate" type="text" inputmode="decimal" value="1.8" />
-          </label>
-          <label class="compact-field">
-            Amount (+/- %)
-            <div class="slider-row">
-              <input id="swell-amount" type="range" min="0" max="100" step="1" value="18" />
-              <span id="swell-amount-value" class="value-pill">18%</span>
-            </div>
-          </label>
-        </div>
-      </section>
-    </div>
+    <div id="effect-library" class="effect-library" role="menu" aria-label="Effects library" hidden></div>
 
     <div id="sample-browser-overlay" class="overlay-shell is-hidden" aria-hidden="true">
       <div class="overlay-backdrop" data-sample-overlay-close="true"></div>

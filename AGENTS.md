@@ -54,6 +54,13 @@ envelopes add a separate mode modifier: Step triggers the selected shape from ac
 steps, Hold bypasses envelope/window shaping for drones, and Loop repeats the selected
 shape at the configured speed.
 
+Each track pattern stores four ordered effect slots. The Effects tab shows the
+pattern routed to each track’s audio bus, including Composer assignments. Enabled
+audio processors run in slot order before track mix controls. Crackle, Stutter, and
+Glitch run while their slots are enabled. Stutter processes audio while the sequencer
+continues to advance. Spin uses its Direction control while enabled. Spin and Glitch
+pitch modulation operate on the voice before it enters the audio chain.
+
 ## Session handoff
 
 Keep durable decisions, constraints, and current direction in this file when they affect

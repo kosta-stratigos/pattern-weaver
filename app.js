@@ -197,45 +197,7 @@ const ui = {
   patternEffectSettingsTitle: document.querySelector("#pattern-effect-settings-title"),
   patternEffectSettingsTrack: document.querySelector("#pattern-effect-settings-track"),
   patternEffectSettingsBody: document.querySelector("#pattern-effect-settings-body"),
-  momentaryEffectsMatrix: document.querySelector("#momentary-effects-matrix"),
-  momentaryEffectSettingsTitle: document.querySelector("#momentary-effect-settings-title"),
-  momentaryEffectSettingsTrack: document.querySelector("#momentary-effect-settings-track"),
-  momentaryEffectSettingsBody: document.querySelector("#momentary-effect-settings-body"),
-  filterOverlay: document.querySelector("#filter-overlay"),
-  filterOverlayTrack: document.querySelector("#filter-overlay-track"),
-  filterOverlayClose: document.querySelector("#filter-overlay-close"),
-  filterFrequency: document.querySelector("#filter-frequency"),
-  filterFrequencyValue: document.querySelector("#filter-frequency-value"),
-  filterQ: document.querySelector("#filter-q"),
-  filterQValue: document.querySelector("#filter-q-value"),
-  filterTypeRadios: Array.from(document.querySelectorAll('input[name="filter-type"]')),
-  delayOverlay: document.querySelector("#delay-overlay"),
-  delayOverlayTrack: document.querySelector("#delay-overlay-track"),
-  delayOverlayClose: document.querySelector("#delay-overlay-close"),
-  delayTime: document.querySelector("#delay-time"),
-  delayTimeValue: document.querySelector("#delay-time-value"),
-  delayRepeats: document.querySelector("#delay-repeats"),
-  delayRepeatsValue: document.querySelector("#delay-repeats-value"),
-  delayDecay: document.querySelector("#delay-decay"),
-  delayDecayValue: document.querySelector("#delay-decay-value"),
-  delayEchoLevel: document.querySelector("#delay-echo-level"),
-  delayEchoLevelValue: document.querySelector("#delay-echo-level-value"),
-  delayTone: document.querySelector("#delay-tone"),
-  delayToneValue: document.querySelector("#delay-tone-value"),
-  delayMix: document.querySelector("#delay-mix"),
-  delayMixValue: document.querySelector("#delay-mix-value"),
-  driftOverlay: document.querySelector("#drift-overlay"),
-  driftOverlayTrack: document.querySelector("#drift-overlay-track"),
-  driftOverlayClose: document.querySelector("#drift-overlay-close"),
-  driftRate: document.querySelector("#drift-rate"),
-  driftAmount: document.querySelector("#drift-amount"),
-  driftAmountValue: document.querySelector("#drift-amount-value"),
-  swellOverlay: document.querySelector("#swell-overlay"),
-  swellOverlayTrack: document.querySelector("#swell-overlay-track"),
-  swellOverlayClose: document.querySelector("#swell-overlay-close"),
-  swellRate: document.querySelector("#swell-rate"),
-  swellAmount: document.querySelector("#swell-amount"),
-  swellAmountValue: document.querySelector("#swell-amount-value"),
+  effectLibrary: document.querySelector("#effect-library"),
   bpm: document.querySelector("#bpm"),
   bpmValue: document.querySelector("#bpm-value"),
   swing: document.querySelector("#swing"),
@@ -348,25 +310,18 @@ const PITCH_LANE_START_MIDI = 24;
 const PITCH_LANE_REFERENCE_MIDI = 60;
 const SYNTH_TUNE_DEFAULT_MIDI = 38;
 const TRACK_COLORS = ["#59d0ff", "#ff8f5a", "#8dff7a", "#ffd34d", "#c18bff", "#ff6f91", "#63e6be", "#a3a3ff"];
-const EFFECT_KEYS = ["filter", "delay", "drift", "swell"];
+const EFFECT_SLOT_COUNT = 4;
+const MAX_DELAY_REPEATS = 5;
+const MAX_DELAY_TIME_MS = 1200;
 const EFFECT_LABELS = {
   filter: "Filter",
   delay: "Delay",
   drift: "Drift",
   swell: "Swell",
-};
-const MOMENTARY_EFFECT_KEYS = ["crackle", "stutter", "speed", "glitch"];
-const MOMENTARY_EFFECT_LABELS = {
   crackle: "Crackle",
   stutter: "Stutter",
   speed: "Spin",
   glitch: "Glitch",
-};
-const MOMENTARY_EFFECT_HOTKEYS = {
-  crackle: "q",
-  stutter: "w",
-  speed: "e",
-  glitch: "r",
 };
 const FILTER_TYPES = ["lowpass", "bandpass", "highpass"];
 const TRACK_PLAYBACK_MODES = ["forward", "ping-pong", "random", "reverse"];
@@ -470,7 +425,7 @@ function refreshRangeFills(root = document) {
 }
 
 function clampDelayTime(value) {
-  return Math.max(40, Math.min(1200, Number(value) || 280));
+  return Math.max(40, Math.min(MAX_DELAY_TIME_MS, Number(value) || 280));
 }
 
 function clampDelayPercent(value, max = 100, fallback = 0) {
@@ -485,7 +440,7 @@ function clampDelayDecay(value) {
 
 function clampDelayRepeats(value) {
   const numeric = Number(value);
-  return Math.max(1, Math.min(5, Number.isFinite(numeric) && numeric !== 0 ? numeric : 3));
+  return Math.max(1, Math.min(MAX_DELAY_REPEATS, Number.isFinite(numeric) && numeric !== 0 ? Math.round(numeric) : 3));
 }
 
 function formatDelayDecay(value) {
@@ -579,11 +534,6 @@ function clampMomentaryMs(value, min, max, fallback) {
   return Math.max(min, Math.min(max, resolved));
 }
 
-function clampMomentarySemitones(value, fallback = 12) {
-  const resolved = Number.isFinite(Number(value)) ? Number(value) : fallback;
-  return Math.max(0, Math.min(24, Math.round(resolved)));
-}
-
 function clampMomentarySpinDirection(value, fallback = 0) {
   const resolved = Number.isFinite(Number(value)) ? Number(value) : fallback;
   return Math.max(-100, Math.min(100, resolved));
@@ -599,69 +549,17 @@ function clampMomentarySpinRange(value, fallback = 100) {
   return Math.max(0, Math.min(300, resolved));
 }
 
-function createDefaultMomentarySpinSettings() {
-  return {
-    direction: 0,
-    drag: 45,
-    range: 100,
-  };
-}
-
-function isLegacyMomentarySpeedSettings(source = {}) {
-  if (!source || typeof source !== "object") return false;
-  return typeof source.direction === "string" || "amount" in source || "easing" in source;
-}
-
-function getLegacyMomentarySpeedRangePercent(source = {}, fallback = createDefaultMomentarySpinSettings()) {
-  const sourceSettings = source && typeof source === "object" ? source : {};
-  const fallbackRange = clampMomentarySpinRange(fallback.range, 100);
-  if (!Number.isFinite(Number(sourceSettings.range))) return fallbackRange;
-  const semitones = clampMomentarySemitones(sourceSettings.range, 12);
-  return clampMomentarySpinRange((2 ** (semitones / 12)) * 100, fallbackRange);
-}
-
-function normalizeMomentarySpinSettings(source = {}, fallback = createDefaultMomentarySpinSettings()) {
-  const sourceSettings = source && typeof source === "object" ? source : {};
-  const fallbackSource = fallback && typeof fallback === "object" ? fallback : createDefaultMomentarySpinSettings();
-  const fallbackSettings = {
-    direction: clampMomentarySpinDirection(fallbackSource.direction, 0),
-    drag: clampMomentarySpinDrag(fallbackSource.drag ?? fallbackSource.easing, 45),
-    range: clampMomentarySpinRange(fallbackSource.range, 100),
-  };
-
-  if (isLegacyMomentarySpeedSettings(sourceSettings)) {
-    const legacySemitones = Number.isFinite(Number(sourceSettings.range))
-      ? clampMomentarySemitones(sourceSettings.range, 12)
-      : 12;
-    const amount = legacySemitones <= 0
-      ? 0
-      : clampUnitPercent(sourceSettings.amount, Math.abs(fallbackSettings.direction));
-    return {
-      direction: (sourceSettings.direction === "down" ? -1 : 1) * amount,
-      drag: clampMomentarySpinDrag(sourceSettings.easing, fallbackSettings.drag),
-      range: getLegacyMomentarySpeedRangePercent(sourceSettings, fallbackSettings),
-    };
-  }
-
-  return {
-    direction: clampMomentarySpinDirection(sourceSettings.direction, fallbackSettings.direction),
-    drag: clampMomentarySpinDrag(sourceSettings.drag, fallbackSettings.drag),
-    range: clampMomentarySpinRange(sourceSettings.range, fallbackSettings.range),
-  };
-}
-
-function getMomentarySpinSignedRateFromSettings(settings = createDefaultMomentarySpinSettings()) {
-  const direction = clampMomentarySpinDirection(settings.direction, 0) / 100;
-  const range = clampMomentarySpinRange(settings.range, 100) / 100;
-  if (Math.abs(direction) < 0.001) return 1;
-  if (direction < 0) return 1 + direction * (1 + range);
-  return 1 + direction * (range - 1);
+function getMomentarySpinSignedRate(direction, range) {
+  const position = clampMomentarySpinDirection(direction, 0) / 100;
+  const rateRange = clampMomentarySpinRange(range, 100) / 100;
+  if (position < 0) return 1 + position * (1 + rateRange);
+  return 1 + position * (rateRange - 1);
 }
 
 function formatMomentarySpinDirection(direction, range) {
   const value = clampMomentarySpinDirection(direction, 0);
   if (Math.abs(value) < 0.5) return "Normal";
-  const rate = getMomentarySpinSignedRateFromSettings({ direction: value, range });
+  const rate = getMomentarySpinSignedRate(value, range);
   const percent = Math.round(Math.abs(rate) * 100);
   return rate < 0 ? `Back ${percent}%` : `Fwd ${percent}%`;
 }
@@ -742,7 +640,6 @@ function getScaleDefinition(scaleMode = "chromatic") {
 
 function createDefaultFilterSettings() {
   return {
-    enabled: false,
     type: "lowpass",
     frequency: 1200,
     q: 0.8,
@@ -751,7 +648,6 @@ function createDefaultFilterSettings() {
 
 function createDefaultDelaySettings() {
   return {
-    enabled: false,
     time: 280,
     repeats: 3,
     decay: 500,
@@ -763,7 +659,6 @@ function createDefaultDelaySettings() {
 
 function createDefaultDriftSettings() {
   return {
-    enabled: false,
     rate: 1.5,
     amount: 35,
   };
@@ -771,46 +666,8 @@ function createDefaultDriftSettings() {
 
 function createDefaultSwellSettings() {
   return {
-    enabled: false,
     rate: 1.8,
     amount: 18,
-  };
-}
-
-function createDefaultMomentaryEffectSettings() {
-  return {
-    crackle: {
-      speed: 14,
-      density: 42,
-      depth: 78,
-      noise: 100,
-      noiseDensity: 100,
-      noiseFilter: 12000,
-      noiseQ: 0.8,
-    },
-    stutter: {
-      attack: 8,
-      release: 46,
-      length: 52,
-      cycleSpeed: 12,
-    },
-    speed: createDefaultMomentarySpinSettings(),
-    glitch: {
-      speed: 7,
-      pitch: 35,
-      volume: 55,
-      filter: 48,
-      pan: 60,
-      glide: 0,
-    },
-  };
-}
-
-function createDefaultMomentaryEffectsState() {
-  return {
-    armed: Array.from({ length: TRACK_COUNT }, () => Object.fromEntries(MOMENTARY_EFFECT_KEYS.map((key) => [key, false]))),
-    settings: Array.from({ length: TRACK_COUNT }, () => createDefaultMomentaryEffectSettings()),
-    active: Object.fromEntries(MOMENTARY_EFFECT_KEYS.map((key) => [key, false])),
   };
 }
 
@@ -928,7 +785,7 @@ function createTrackPattern(id = 1, trackIndex = 0) {
     stepCount: DEFAULT_TRACK_STEPS_PER_BAR,
     playbackMode: "forward",
     stepProbability: 100,
-    effects: createTrackEffects(),
+    effects: normalizeEffectSlots(),
     envelope: createDefaultTrackEnvelope(),
     stepFill,
     pitchFill,
@@ -941,7 +798,6 @@ function createTrackPattern(id = 1, trackIndex = 0) {
 
 function normalizeFilterSettings(source = {}, fallback = createDefaultFilterSettings()) {
   return {
-    enabled: Boolean(source.enabled),
     type: FILTER_TYPES.includes(source.type) ? source.type : fallback.type,
     frequency: clampFilterFrequency(source.frequency ?? fallback.frequency),
     q: clampFilterQ(source.q ?? fallback.q),
@@ -1086,7 +942,7 @@ function normalizeTrackPattern(index, source = {}, fallback = createTrackPattern
       0,
       Math.min(100, Number.isFinite(Number(source.stepProbability)) ? Number(source.stepProbability) : fallback.stepProbability),
     ),
-    effects: createTrackEffects(source.effects ?? fallback.effects),
+    effects: normalizeEffectSlots(source.effects ?? fallback.effects),
     envelope: normalizeTrackEnvelope(source.envelope ?? fallback.envelope, fallback.envelope),
     stepFill: normalizeStepFillSettings(source.stepFill ?? fallback.stepFill, fallback.stepFill),
     pitchFill: normalizePitchFillSettings(source.pitchFill ?? fallback.pitchFill, fallback.pitchFill),
@@ -1106,7 +962,6 @@ function normalizeTrackPattern(index, source = {}, fallback = createTrackPattern
 
 function normalizeDelaySettings(source = {}, fallback = createDefaultDelaySettings()) {
   return {
-    enabled: Boolean(source.enabled),
     time: clampDelayTime(source.time ?? fallback.time),
     repeats: clampDelayRepeats(source.repeats ?? fallback.repeats),
     decay: clampDelayDecay(source.decay ?? fallback.decay),
@@ -1122,7 +977,6 @@ function normalizeDriftSettings(source = {}, fallback = createDefaultDriftSettin
     ? Math.abs(Number(source.rangeMax ?? 35) - Number(source.rangeMin ?? -35)) / 2
     : fallbackAmount);
   return {
-    enabled: Boolean(source.enabled),
     rate: clampLfoRateSeconds(source.rate ?? fallback.rate, fallback.rate),
     amount: clampModulationAmount(legacyAmount, fallbackAmount),
   };
@@ -1134,62 +988,66 @@ function normalizeSwellSettings(source = {}, fallback = createDefaultSwellSettin
     ? Math.abs(Number(source.rangeMax ?? 100) - Number(source.rangeMin ?? 65)) / 2
     : fallbackAmount);
   return {
-    enabled: Boolean(source.enabled),
     rate: clampLfoRateSeconds(source.rate ?? fallback.rate, fallback.rate),
     amount: clampModulationAmount(legacyAmount, fallbackAmount),
   };
 }
 
-function normalizeMomentaryEffectSettings(source = {}, fallback = createDefaultMomentaryEffectSettings()) {
-  return {
-    crackle: {
-      speed: clampMomentarySpeedHz(source.crackle?.speed ?? fallback.crackle.speed, fallback.crackle.speed),
-      density: clampUnitPercent(source.crackle?.density ?? fallback.crackle.density, fallback.crackle.density),
-      depth: clampUnitPercent(source.crackle?.depth ?? fallback.crackle.depth, fallback.crackle.depth),
-      noise: clampCrackleNoiseAmount(source.crackle?.noise ?? fallback.crackle.noise, fallback.crackle.noise),
-      noiseDensity: clampUnitPercent(source.crackle?.noiseDensity ?? fallback.crackle.noiseDensity, fallback.crackle.noiseDensity),
-      noiseFilter: clampCrackleNoiseFilterFrequency(source.crackle?.noiseFilter ?? fallback.crackle.noiseFilter, fallback.crackle.noiseFilter),
-      noiseQ: clampCrackleNoiseFilterQ(source.crackle?.noiseQ ?? fallback.crackle.noiseQ, fallback.crackle.noiseQ),
-    },
-    stutter: {
-      attack: clampMomentaryMs(source.stutter?.attack ?? fallback.stutter.attack, 0, 200, fallback.stutter.attack),
-      release: clampMomentaryMs(source.stutter?.release ?? fallback.stutter.release, 0, 400, fallback.stutter.release),
-      length: clampUnitPercent(source.stutter?.length ?? fallback.stutter.length, fallback.stutter.length),
-      cycleSpeed: clampMomentarySpeedHz(source.stutter?.cycleSpeed ?? fallback.stutter.cycleSpeed, fallback.stutter.cycleSpeed),
-    },
-    speed: normalizeMomentarySpinSettings(source.speed, fallback.speed),
-    glitch: {
-      speed: clampMomentarySpeedHz(source.glitch?.speed ?? fallback.glitch.speed, fallback.glitch.speed),
-      pitch: clampUnitPercent(source.glitch?.pitch ?? fallback.glitch.pitch, fallback.glitch.pitch),
-      volume: clampUnitPercent(source.glitch?.volume ?? fallback.glitch.volume, fallback.glitch.volume),
-      filter: clampUnitPercent(source.glitch?.filter ?? fallback.glitch.filter, fallback.glitch.filter),
-      pan: clampUnitPercent(source.glitch?.pan ?? fallback.glitch.pan, fallback.glitch.pan),
-      glide: clampUnitPercent(source.glitch?.glide ?? fallback.glitch.glide, fallback.glitch.glide),
-    },
-  };
+function normalizeEffectSettings(key, source = {}) {
+  switch (key) {
+    case "filter": return normalizeFilterSettings(source);
+    case "delay": return normalizeDelaySettings(source);
+    case "drift": return normalizeDriftSettings(source);
+    case "swell": return normalizeSwellSettings(source);
+    case "crackle":
+      return {
+        speed: clampMomentarySpeedHz(source.speed, 14),
+        density: clampUnitPercent(source.density, 42),
+        depth: clampUnitPercent(source.depth, 78),
+        noise: clampCrackleNoiseAmount(source.noise, 100),
+        noiseDensity: clampUnitPercent(source.noiseDensity, 100),
+        noiseFilter: clampCrackleNoiseFilterFrequency(source.noiseFilter, 12000),
+        noiseQ: clampCrackleNoiseFilterQ(source.noiseQ, 0.8),
+      };
+    case "stutter":
+      return {
+        attack: clampMomentaryMs(source.attack, 0, 200, 8),
+        release: clampMomentaryMs(source.release, 0, 400, 46),
+        length: clampUnitPercent(source.length, 52),
+        cycleSpeed: clampMomentarySpeedHz(source.cycleSpeed, 12),
+      };
+    case "speed":
+      return {
+        drag: clampMomentarySpinDrag(source.drag, 45),
+        range: clampMomentarySpinRange(source.range, 100),
+      };
+    case "glitch":
+      return {
+        speed: clampMomentarySpeedHz(source.speed, 7),
+        pitch: clampUnitPercent(source.pitch, 35),
+        volume: clampUnitPercent(source.volume, 55),
+        filter: clampUnitPercent(source.filter, 48),
+        pan: clampUnitPercent(source.pan, 60),
+        glide: clampUnitPercent(source.glide, 0),
+      };
+  }
 }
 
-function normalizeMomentaryEffectsState(source = {}, fallback = createDefaultMomentaryEffectsState()) {
-  return {
-    armed: Array.from({ length: TRACK_COUNT }, (_, trackIndex) => {
-      const sourceRow = source.armed?.[trackIndex] ?? {};
-      const fallbackRow = fallback.armed?.[trackIndex] ?? {};
-      return Object.fromEntries(MOMENTARY_EFFECT_KEYS.map((key) => [key, Boolean(sourceRow[key] ?? fallbackRow[key])]));
-    }),
-    settings: Array.from({ length: TRACK_COUNT }, (_, trackIndex) => {
-      return normalizeMomentaryEffectSettings(source.settings?.[trackIndex], fallback.settings?.[trackIndex]);
-    }),
-    active: Object.fromEntries(MOMENTARY_EFFECT_KEYS.map((key) => [key, false])),
-  };
-}
+function normalizeEffectSlots(source = []) {
+  // Keep enabled effects from sessions saved before the slot layout.
+  const slots = Array.isArray(source) ? source : ["filter", "delay", "drift", "swell"]
+    .filter((key) => source?.[key]?.enabled)
+    .map((key) => ({ key, enabled: true, settings: source[key] }));
 
-function createTrackEffects(source = {}) {
-  return {
-    filter: normalizeFilterSettings(source.filter),
-    delay: normalizeDelaySettings(source.delay),
-    drift: normalizeDriftSettings(source.drift),
-    swell: normalizeSwellSettings(source.swell),
-  };
+  return Array.from({ length: EFFECT_SLOT_COUNT }, (_, index) => {
+    const slot = slots[index];
+    if (!slot || !Object.hasOwn(EFFECT_LABELS, slot.key)) return null;
+    return {
+      key: slot.key,
+      enabled: Boolean(slot.enabled),
+      settings: normalizeEffectSettings(slot.key, slot.settings ?? {}),
+    };
+  });
 }
 
 function midiToFrequency(midiNote) {
@@ -1596,7 +1454,7 @@ class PlaybackLayer {
     this.output.connect(this.masterAnalyser);
     this.masterAnalyser.connect(audioContext.destination);
     this.trackSustainedVoices = Array.from({ length: TRACK_COUNT }, () => null);
-    this.trackBuses = Array.from({ length: TRACK_COUNT }, (_, index) => this.createTrackBus(index));
+    this.trackBuses = Array.from({ length: TRACK_COUNT }, () => this.createTrackBus());
     this.trackBuses.forEach((_, index) => this.updateTrackBus(index, this.state.tracks[index]));
   }
 
@@ -1620,312 +1478,340 @@ class PlaybackLayer {
     return buffer;
   }
 
-  createTrackBus(trackIndex) {
+  createTrackBus() {
     const input = this.audioContext.createGain();
-    const filterNode = this.audioContext.createBiquadFilter();
-    const dryGain = this.audioContext.createGain();
     const outputGain = this.audioContext.createGain();
     const panNode = this.audioContext.createStereoPanner();
     const peakAnalyser = this.audioContext.createAnalyser();
     peakAnalyser.fftSize = 2048;
     peakAnalyser.smoothingTimeConstant = 0;
     const peakData = new Float32Array(peakAnalyser.fftSize);
-    const panCenter = this.audioContext.createConstantSource();
-    const panLfo = this.audioContext.createOscillator();
-    const panLfoDepth = this.audioContext.createGain();
-    const gainCenter = this.audioContext.createConstantSource();
-    const gainLfo = this.audioContext.createOscillator();
-    const gainLfoDepth = this.audioContext.createGain();
-    const momentaryInput = this.audioContext.createGain();
-    const stutterDryGain = this.audioContext.createGain();
-    const stutterSend = this.audioContext.createGain();
-    const stutterDelay = this.audioContext.createDelay(0.5);
-    const stutterFeedbackGain = this.audioContext.createGain();
-    const stutterWetGain = this.audioContext.createGain();
-    const momentaryGain = this.audioContext.createGain();
-    const momentaryFilter = this.audioContext.createBiquadFilter();
-    const momentaryPanOffset = this.audioContext.createConstantSource();
-    const panLfoStartTime = this.audioContext.currentTime;
-    const crackleNoiseSource = this.audioContext.createBufferSource();
-    const crackleNoiseFilter = this.audioContext.createBiquadFilter();
-    const crackleNoiseGain = this.audioContext.createGain();
-
+    input.connect(outputGain);
     outputGain.connect(panNode);
     panNode.connect(peakAnalyser);
     peakAnalyser.connect(this.output);
-    panNode.pan.value = 0;
-    panCenter.offset.value = 0;
-    panLfoDepth.gain.value = 0;
-    momentaryPanOffset.offset.value = 0;
-    momentaryFilter.type = "lowpass";
-    momentaryFilter.frequency.value = 16000;
-    momentaryFilter.Q.value = 0.7;
-    crackleNoiseSource.buffer = this.noiseBuffer;
-    crackleNoiseSource.loop = true;
-    crackleNoiseFilter.type = "lowpass";
-    crackleNoiseFilter.frequency.value = 12000;
-    crackleNoiseFilter.Q.value = 0.8;
-    crackleNoiseGain.gain.value = 0;
-    stutterDryGain.gain.value = 1;
-    stutterSend.gain.value = 0;
-    stutterFeedbackGain.gain.value = 0;
-    stutterWetGain.gain.value = 0;
-    momentaryGain.gain.value = 1;
-    panLfo.type = "sine";
-    gainLfo.type = "sine";
-    panCenter.connect(panNode.pan);
-    panLfo.connect(panLfoDepth);
-    panLfoDepth.connect(panNode.pan);
-    momentaryPanOffset.connect(panNode.pan);
-    gainCenter.connect(outputGain.gain);
-    gainLfo.connect(gainLfoDepth);
-    gainLfoDepth.connect(outputGain.gain);
-    momentaryInput.connect(stutterDryGain);
-    stutterDryGain.connect(momentaryGain);
-    momentaryInput.connect(stutterSend);
-    stutterSend.connect(stutterDelay);
-    stutterDelay.connect(stutterWetGain);
-    stutterWetGain.connect(momentaryGain);
-    stutterDelay.connect(stutterFeedbackGain);
-    stutterFeedbackGain.connect(stutterDelay);
-    momentaryGain.connect(momentaryFilter);
-    crackleNoiseSource.connect(crackleNoiseFilter);
-    crackleNoiseFilter.connect(crackleNoiseGain);
-    crackleNoiseGain.connect(momentaryFilter);
-    momentaryFilter.connect(outputGain);
-    panCenter.start();
-    panLfo.start(panLfoStartTime);
-    momentaryPanOffset.start();
-    crackleNoiseSource.start();
-    gainCenter.start();
-    gainLfo.start();
 
-    const bus = {
-      trackIndex,
+    return {
       input,
-      filterNode,
-      dryGain,
       outputGain,
       panNode,
       peakAnalyser,
       peakData,
-      panCenter,
-      panLfo,
-      panLfoPhase: 0,
-      panLfoPhaseTime: panLfoStartTime,
-      panLfoFrequency: panLfo.frequency.value,
-      panLfoDepth,
-      gainCenter,
-      gainLfo,
-      gainLfoDepth,
-      momentaryInput,
-      stutterDryGain,
-      stutterSend,
-      stutterDelay,
-      stutterFeedbackGain,
-      stutterWetGain,
-      momentaryGain,
-      momentaryFilter,
-      momentaryPanOffset,
-      crackleNoiseSource,
-      crackleNoiseFilter,
-      crackleNoiseGain,
-      momentaryLoopId: null,
-      momentaryRuntime: {
-        crackleGain: 1,
-        crackleNextTime: 0,
-        stutterPhaseStart: this.audioContext.currentTime,
-        glitchVolume: 1,
-        glitchPitchRatio: 1,
-        glitchPan: 0,
-        glitchNextTime: 0,
-      },
+      effectStages: Array(EFFECT_SLOT_COUNT).fill(null),
+      effectTimer: null,
       activeVoices: new Set(),
-      activeRepeats: new Set(),
     };
-    return bus;
   }
 
-  updateTrackBus(trackIndex, track = this.state.tracks[trackIndex], effectPattern = getTrackBusPattern(track)) {
+  updateTrackBus(trackIndex, track = this.state.tracks[trackIndex]) {
     const bus = this.trackBuses?.[trackIndex];
     if (!bus || !track) return;
-    const { input, filterNode, dryGain, momentaryInput, outputGain, panNode, panCenter, panLfo, panLfoDepth, gainCenter, gainLfo, gainLfoDepth } = bus;
-
-    input.disconnect();
-    filterNode.disconnect();
-    dryGain.disconnect();
-
-    const effects = effectPattern?.effects ?? getTrackEffectContainer(track);
-    const filter = effects.filter;
-    const delay = effects.delay;
-    const drift = effects.drift;
-    const swell = effects.swell;
-    const driftCenter = clampPan(track.pan);
-    const driftAmplitude = drift.enabled ? clampModulationAmount(drift.amount, 35) / 100 : 0;
-    const swellCenterValue = Math.max(0, Math.min(1, track.volume));
-    const swellAmplitude = swell.enabled ? clampModulationAmount(swell.amount, 18) / 100 : 0;
-    const driftFrequency = 1 / clampLfoRateSeconds(drift.rate, 1.5);
-    const swellFrequency = 1 / clampLfoRateSeconds(swell.rate, 1.8);
     const now = this.audioContext.currentTime;
+    bus.outputGain.gain.setValueAtTime(track.volume, now);
+    bus.panNode.pan.setValueAtTime(track.pan, now);
 
-    bus.panLfoPhase = (bus.panLfoPhase + (2 * Math.PI * bus.panLfoFrequency * Math.max(0, now - bus.panLfoPhaseTime))) % (2 * Math.PI);
-    bus.panLfoPhaseTime = now;
-    bus.panLfoFrequency = driftFrequency;
-
-    outputGain.gain.value = swellCenterValue;
-    panNode.pan.value = 0;
-    panCenter.offset.setValueAtTime(driftCenter, now);
-    panLfo.frequency.setValueAtTime(driftFrequency, now);
-    panLfoDepth.gain.setValueAtTime(driftAmplitude, now);
-    gainCenter.offset.setValueAtTime(swellCenterValue, now);
-    gainLfo.frequency.setValueAtTime(swellFrequency, now);
-    gainLfoDepth.gain.setValueAtTime(swellAmplitude, now);
-
-    let sourceStage = input;
-    if (filter.enabled) {
-      filterNode.type = filter.type;
-      filterNode.frequency.setValueAtTime(clampFilterFrequency(filter.frequency), this.audioContext.currentTime);
-      filterNode.Q.setValueAtTime(clampFilterQ(filter.q), this.audioContext.currentTime);
-      input.connect(filterNode);
-      sourceStage = filterNode;
+    const effects = getTrackBusPattern(track).effects;
+    const previous = bus.effectStages;
+    const next = previous.map((stage, index) => {
+      const slot = effects[index];
+      if (!slot?.enabled) return null;
+      return stage?.slot === slot ? stage : this.createEffectStage(slot, now);
+    });
+    const chainChanged = next.some((stage, index) => stage !== previous[index]);
+    if (chainChanged) {
+      bus.input.disconnect();
+      previous.forEach((stage, index) => {
+        stage?.output.disconnect();
+        if (stage !== next[index]) stage?.dispose();
+      });
+      let output = bus.input;
+      next.forEach((stage) => {
+        if (!stage) return;
+        output.connect(stage.input);
+        output = stage.output;
+      });
+      output.connect(bus.outputGain);
+      bus.effectStages = next;
     }
 
-    const mixAmount = clampDelayPercent(delay.mix, 100, 30) / 100;
-    const dryLevel = delay.enabled ? 1 - mixAmount : 1;
-    dryGain.gain.setValueAtTime(dryLevel, this.audioContext.currentTime);
-    sourceStage.connect(dryGain);
-    dryGain.connect(momentaryInput);
-    if (delay.enabled) {
-      const tone = getDelayToneFrequencies(delay.tone);
-      bus.activeRepeats.forEach((repeat) => repeat.setTone(tone));
+    next.forEach((stage) => this.updateEffectStage(stage, now));
+    const needsTick = next.some((stage) => stage?.tick);
+    if (needsTick && bus.effectTimer === null) {
+      bus.effectTimer = window.setInterval(() => this.tickTrackEffects(trackIndex), 24);
+    } else if (!needsTick && bus.effectTimer !== null) {
+      window.clearInterval(bus.effectTimer);
+      bus.effectTimer = null;
     }
-    this.updateMomentaryTrackBus(trackIndex);
+    if (chainChanged) {
+      const spin = next.find((stage) => stage?.slot.key === "speed");
+      const lastSpin = previous.find((stage) => stage?.slot.key === "speed");
+      this.applyEffectPitchForTrack(trackIndex, getSpinRampSeconds((spin ?? lastSpin)?.slot.settings, Boolean(spin)));
+    }
   }
 
-  scheduleTrackRepeats(trackIndex, sourceNode, when) {
-    const bus = this.trackBuses?.[trackIndex];
-    const delay = getTrackDelay(trackIndex);
-    if (!bus || !delay.enabled) return;
+  createEffectStage(slot, now) {
+    const audio = this.audioContext;
+    const input = audio.createGain();
+    const nodes = [input];
+    const sources = [];
+    const add = (node) => {
+      nodes.push(node);
+      return node;
+    };
+    const start = (node) => {
+      sources.push(node);
+      node.start(now);
+      return node;
+    };
+    const stage = {
+      slot,
+      input,
+      output: input,
+      pitchRatio: 1,
+      dispose() {
+        sources.forEach((source) => source.stop());
+        nodes.forEach((node) => node.disconnect());
+      },
+    };
 
-    const delaySeconds = clampDelayTime(delay.time) / 1000;
-    const decaySeconds = clampDelayDecay(delay.decay) / 1000;
-    const wetGain = (clampDelayPercent(delay.mix, 100, 30) / 100) * delayEchoGain(delay.echoLevel);
-    const tone = getDelayToneFrequencies(delay.tone);
-    const patternFilter = getTrackEffectContainer(trackIndex).filter;
-    const now = this.audioContext.currentTime;
-
-    for (let index = 1; index <= clampDelayRepeats(delay.repeats); index += 1) {
-      const repeatStart = when + delaySeconds * index;
-      const delayNode = this.audioContext.createDelay(6.1);
-      const effectFilter = patternFilter.enabled ? this.audioContext.createBiquadFilter() : null;
-      const lowpass = this.audioContext.createBiquadFilter();
-      const highpass = this.audioContext.createBiquadFilter();
-      const repeatGain = this.audioContext.createGain();
-      const toneNodes = effectFilter ? [effectFilter, lowpass, highpass] : [lowpass, highpass];
-      if (effectFilter) {
-        effectFilter.type = patternFilter.type;
-        effectFilter.frequency.setValueAtTime(clampFilterFrequency(patternFilter.frequency), when);
-        effectFilter.Q.setValueAtTime(clampFilterQ(patternFilter.q), when);
+    switch (slot.key) {
+      case "filter": {
+        stage.filter = add(audio.createBiquadFilter());
+        input.connect(stage.filter);
+        stage.output = stage.filter;
+        break;
       }
-      lowpass.type = "lowpass";
-      highpass.type = "highpass";
-      lowpass.frequency.setValueAtTime(tone.lowpass, when);
-      highpass.frequency.setValueAtTime(tone.highpass, when);
-      delayNode.delayTime.setValueAtTime(delaySeconds * index, when);
-      repeatGain.gain.setValueAtTime(0, when);
-      repeatGain.gain.setValueAtTime(wetGain, repeatStart);
-      repeatGain.gain.linearRampToValueAtTime(0.0001, repeatStart + decaySeconds);
-      sourceNode.connect(delayNode);
-      delayNode.connect(effectFilter ?? lowpass);
-      effectFilter?.connect(lowpass);
-      lowpass.connect(highpass);
-      highpass.connect(repeatGain);
-      repeatGain.connect(bus.momentaryInput);
+      case "delay": {
+        stage.output = add(audio.createGain());
+        stage.dry = add(audio.createGain());
+        stage.lowpass = add(audio.createBiquadFilter());
+        stage.highpass = add(audio.createBiquadFilter());
+        stage.highpass.type = "highpass";
+        input.connect(stage.dry);
+        stage.dry.connect(stage.output);
+        stage.lowpass.connect(stage.highpass);
+        stage.highpass.connect(stage.output);
+        stage.taps = Array.from({ length: MAX_DELAY_REPEATS }, (_, index) => {
+          const delay = add(audio.createDelay(MAX_DELAY_TIME_MS * (index + 1) / 1000));
+          const gain = add(audio.createGain());
+          gain.gain.value = 0;
+          input.connect(delay);
+          delay.connect(gain);
+          gain.connect(stage.lowpass);
+          return { delay, gain };
+        });
+        break;
+      }
+      case "drift":
+      case "swell": {
+        const isDrift = slot.key === "drift";
+        stage.output = add(isDrift ? audio.createStereoPanner() : audio.createGain());
+        stage.lfo = start(add(audio.createOscillator()));
+        stage.depth = add(audio.createGain());
+        stage.lfo.connect(stage.depth);
+        stage.depth.connect(isDrift ? stage.output.pan : stage.output.gain);
+        input.connect(stage.output);
+        stage.phase = 0;
+        stage.phaseTime = now;
+        stage.frequency = stage.lfo.frequency.value;
+        break;
+      }
+      case "crackle": {
+        stage.output = add(audio.createGain());
+        stage.noiseGain = add(audio.createGain());
+        stage.noiseFilter = add(audio.createBiquadFilter());
+        const noise = add(audio.createBufferSource());
+        noise.buffer = this.noiseBuffer;
+        noise.loop = true;
+        stage.noiseGain.gain.value = 0;
+        noise.connect(stage.noiseFilter);
+        stage.noiseFilter.connect(stage.noiseGain);
+        stage.noiseGain.connect(stage.output);
+        input.connect(stage.output);
+        stage.tick = (time) => this.tickCrackle(stage, time);
+        stage.nextTime = now;
+        start(noise);
+        break;
+      }
+      case "stutter": {
+        const dry = add(audio.createGain());
+        const delay = add(audio.createDelay(0.5));
+        const feedback = add(audio.createGain());
+        const wet = add(audio.createGain());
+        stage.output = add(audio.createGain());
+        stage.stutterDelay = delay;
+        stage.phaseTime = now;
+        dry.gain.value = 0.08;
+        feedback.gain.value = 0.78;
+        wet.gain.value = 0.9;
+        input.connect(dry);
+        dry.connect(stage.output);
+        input.connect(delay);
+        delay.connect(feedback);
+        feedback.connect(delay);
+        delay.connect(wet);
+        wet.connect(stage.output);
+        stage.tick = (time) => this.tickStutter(stage, time);
+        break;
+      }
+      case "glitch": {
+        stage.gain = add(audio.createGain());
+        stage.filter = add(audio.createBiquadFilter());
+        stage.filter.frequency.value = 16000;
+        stage.filter.Q.value = 0.7;
+        stage.output = add(audio.createStereoPanner());
+        input.connect(stage.gain);
+        stage.gain.connect(stage.filter);
+        stage.filter.connect(stage.output);
+        stage.nextTime = now;
+        stage.tick = (time) => this.tickGlitch(stage, time);
+        break;
+      }
+      // Spin sets voice playback rate and direction before audio enters the chain.
+      case "speed": break;
+    }
+    return stage;
+  }
 
-      const repeat = {
-        setTone: (frequencies) => {
-          lowpass.frequency.setTargetAtTime(frequencies.lowpass, this.audioContext.currentTime, 0.015);
-          highpass.frequency.setTargetAtTime(frequencies.highpass, this.audioContext.currentTime, 0.015);
-        },
-        disconnect: () => {
-          sourceNode.disconnect(delayNode);
-          delayNode.disconnect();
-          toneNodes.forEach((node) => node.disconnect());
-          repeatGain.disconnect();
-          bus.activeRepeats.delete(repeat);
-        },
-      };
-      bus.activeRepeats.add(repeat);
-      const cleanupAt = repeatStart + decaySeconds;
-      window.setTimeout(repeat.disconnect, Math.max(0, Math.ceil((cleanupAt - now + 0.05) * 1000)));
+  updateEffectStage(stage, now) {
+    if (!stage) return;
+    const { key, settings } = stage.slot;
+    if (stage.settings === settings) return;
+    stage.settings = settings;
+    switch (key) {
+      case "filter":
+        stage.filter.type = settings.type;
+        stage.filter.frequency.setTargetAtTime(settings.frequency, now, 0.015);
+        stage.filter.Q.setTargetAtTime(settings.q, now, 0.015);
+        break;
+      case "delay": {
+        const delaySeconds = settings.time / 1000;
+        const decaySeconds = settings.decay / 1000;
+        const mix = settings.mix / 100;
+        const wet = mix * delayEchoGain(settings.echoLevel);
+        const tone = getDelayToneFrequencies(settings.tone);
+        stage.dry.gain.setTargetAtTime(1 - mix, now, 0.015);
+        stage.lowpass.frequency.setTargetAtTime(tone.lowpass, now, 0.015);
+        stage.highpass.frequency.setTargetAtTime(tone.highpass, now, 0.015);
+        stage.taps.forEach(({ delay, gain }, index) => {
+          delay.delayTime.setValueAtTime(delaySeconds * (index + 1), now);
+          const level = index < settings.repeats ? wet * Math.exp(-(index + 1) * delaySeconds / decaySeconds) : 0;
+          gain.gain.setTargetAtTime(level, now, 0.015);
+        });
+        break;
+      }
+      case "drift":
+      case "swell":
+        stage.phase = getEffectLfoPhase(stage, now) % (2 * Math.PI);
+        stage.phaseTime = now;
+        stage.frequency = 1 / settings.rate;
+        stage.lfo.frequency.setValueAtTime(stage.frequency, now);
+        stage.depth.gain.setValueAtTime(settings.amount / 100, now);
+        break;
+      case "stutter":
+        stage.stutterDelay.delayTime.setTargetAtTime(
+          Math.max(0.012, Math.min(0.18, (0.2 + settings.length * 0.006) / settings.cycleSpeed)),
+          now,
+          0.01,
+        );
+        break;
     }
   }
 
-  getMomentarySpeedRampSeconds(trackIndex, active) {
-    const speed = getMomentaryEffectSettings(trackIndex, "speed");
-    const drag = clampMomentarySpinDrag(speed.drag, 45) / 100;
-    const curve = drag ** 1.45;
-    const fast = 0.014;
-    const slow = active ? 0.16 : 0.72;
-    return fast + curve * (slow - fast);
+  getSpinSignedRate(trackIndex) {
+    const stages = this.trackBuses?.[trackIndex]?.effectStages ?? [];
+    return stages.reduce((rate, stage) => {
+      if (stage?.slot.key !== "speed") return rate;
+      return rate * getMomentarySpinSignedRate(spinGestures.get(stage.slot)?.direction, stage.slot.settings.range);
+    }, 1);
   }
 
-  getMomentarySpinSignedRate(trackIndex) {
-    if (!isMomentaryEffectPerforming(trackIndex, "speed")) return 1;
-    return getMomentarySpinSignedRateFromSettings(getMomentaryEffectSettings(trackIndex, "speed"));
+  getEffectPitchRatio(trackIndex) {
+    const stages = this.trackBuses?.[trackIndex]?.effectStages ?? [];
+    return stages.reduce((ratio, stage) => ratio * (stage?.pitchRatio ?? 1), Math.max(0.001, Math.abs(this.getSpinSignedRate(trackIndex))));
   }
 
-  getMomentarySpeedRatio(trackIndex) {
-    return Math.max(0.001, Math.abs(this.getMomentarySpinSignedRate(trackIndex)));
-  }
-
-  getMomentaryPitchRatio(trackIndex) {
-    const bus = this.trackBuses?.[trackIndex];
-    const glitchRatio = bus?.momentaryRuntime?.glitchPitchRatio ?? 1;
-    return this.getMomentarySpeedRatio(trackIndex) * glitchRatio;
-  }
-
-  setMomentaryAudioParam(param, value, when = this.audioContext.currentTime, glideSeconds = 0) {
-    const glide = Math.max(0, Number(glideSeconds) || 0);
-    param.cancelScheduledValues(when);
-    if (glide <= 0.001) {
-      param.setValueAtTime(value, when);
-      return;
-    }
-    param.setTargetAtTime(value, when, glide);
-  }
-
-  triggerCrackleNoiseBurst(bus, level, cutoffFrequency, filterQ = 0.8, when = this.audioContext.currentTime, durationSeconds = 0.018) {
-    if (!bus?.crackleNoiseGain || !bus?.crackleNoiseFilter) return;
-    const burstLevel = Math.max(0, Math.min(0.95, Number(level) || 0));
-    const burstDuration = Math.max(0.006, Math.min(0.065, Number(durationSeconds) || 0.018));
-    const gain = bus.crackleNoiseGain.gain;
-    gain.cancelScheduledValues(when);
-    if (burstLevel <= 0.0001) {
-      gain.setValueAtTime(0, when);
-      return;
-    }
-    const filterFrequency = clampCrackleNoiseFilterFrequency(cutoffFrequency, 12000);
-    const q = clampCrackleNoiseFilterQ(filterQ, 0.8);
-    bus.crackleNoiseFilter.frequency.cancelScheduledValues(when);
-    bus.crackleNoiseFilter.Q.cancelScheduledValues(when);
-    bus.crackleNoiseFilter.frequency.setValueAtTime(filterFrequency, when);
-    bus.crackleNoiseFilter.Q.setValueAtTime(q, when);
-    gain.setValueAtTime(burstLevel, when);
-    gain.linearRampToValueAtTime(0.0001, when + burstDuration);
-    gain.setValueAtTime(0, when + burstDuration + 0.001);
-  }
-
-  getGlitchGlideSeconds(trackIndex) {
-    const glitch = getMomentaryEffectSettings(trackIndex, "glitch");
-    return (clampUnitPercent(glitch.glide, 0) / 100) * 0.18;
-  }
-
-  applyMomentaryPitchForTrack(trackIndex, rampSeconds = 0.025) {
+  applyEffectPitchForTrack(trackIndex, rampSeconds = 0.025) {
     const bus = this.trackBuses?.[trackIndex];
     if (!bus) return;
-    const ratio = this.getMomentaryPitchRatio(trackIndex);
-    bus.activeVoices?.forEach((handle) => handle.setPitchRatio?.(ratio, rampSeconds));
+    const ratio = this.getEffectPitchRatio(trackIndex);
+    bus.activeVoices.forEach((handle) => handle.setPitchRatio?.(ratio, rampSeconds));
+  }
+
+  setAudioParam(param, value, when, rampSeconds = 0) {
+    param.cancelScheduledValues(when);
+    if (rampSeconds > 0.001) {
+      param.setTargetAtTime(value, when, rampSeconds);
+    } else {
+      param.setValueAtTime(value, when);
+    }
+  }
+
+  tickTrackEffects(trackIndex) {
+    const now = this.audioContext.currentTime;
+    let pitchGlide = null;
+    this.trackBuses[trackIndex].effectStages.forEach((stage) => {
+      const glide = stage?.tick?.(now);
+      if (glide != null) pitchGlide = Math.max(pitchGlide ?? 0, glide);
+    });
+    if (pitchGlide !== null) this.applyEffectPitchForTrack(trackIndex, pitchGlide);
+  }
+
+  tickCrackle(stage, now) {
+    if (now < stage.nextTime) return;
+    const { speed, density, depth, noise, noiseDensity, noiseFilter, noiseQ } = stage.slot.settings;
+    const cycleSeconds = 1 / speed;
+    stage.nextTime = now + cycleSeconds;
+    const dropoutThreshold = 1 - density / 100;
+    const roll = Math.random();
+    const hit = density > 0 && roll >= dropoutThreshold;
+    stage.input.gain.setValueAtTime(hit ? Math.max(0.0001, 1 - depth / 100) : 1, now);
+    if (!hit || Math.random() >= noiseDensity / 100) return;
+
+    const overshoot = (roll - dropoutThreshold) / (density / 100);
+    const duration = Math.max(0.006, Math.min(0.065, cycleSeconds * (0.1 + overshoot * 0.18)));
+    const level = Math.min(0.95, (0.025 + depth * 0.002) * (0.65 + overshoot * 0.35) * noise / 100);
+    stage.noiseFilter.frequency.setValueAtTime(noiseFilter, now);
+    stage.noiseFilter.Q.setValueAtTime(noiseQ, now);
+    const gain = stage.noiseGain.gain;
+    gain.cancelScheduledValues(now);
+    gain.setValueAtTime(level, now);
+    gain.linearRampToValueAtTime(0.0001, now + duration);
+    gain.setValueAtTime(0, now + duration + 0.001);
+  }
+
+  tickStutter(stage, now) {
+    const { cycleSpeed, length, attack, release } = stage.slot.settings;
+    const cycleSeconds = 1 / cycleSpeed;
+    const phase = (now - stage.phaseTime) % cycleSeconds;
+    const hold = Math.max(0.008, cycleSeconds * length / 100);
+    const attackSeconds = attack / 1000;
+    const releaseSeconds = release / 1000;
+    let gain = 0.03;
+    if (phase < attackSeconds) {
+      gain = phase / attackSeconds;
+    } else if (phase < hold) {
+      gain = 1;
+    } else if (phase < hold + releaseSeconds) {
+      gain = 1 - (phase - hold) / releaseSeconds;
+    }
+    stage.output.gain.setTargetAtTime(Math.max(0.0001, gain), now, 0.008);
+  }
+
+  tickGlitch(stage, now) {
+    if (now < stage.nextTime) return;
+    const { speed, volume, pan, pitch, filter, glide } = stage.slot.settings;
+    stage.nextTime = now + 1 / speed;
+    const glideSeconds = glide / 100 * 0.18;
+    const cutoffFloor = 16000 * (1 - filter / 100) + 180 * filter / 100;
+    const cutoff = cutoffFloor + Math.random() * (16000 - cutoffFloor);
+    const set = (param, value) => this.setAudioParam(param, value, now, glideSeconds);
+    set(stage.gain.gain, 1 - volume * Math.random() * 0.009);
+    set(stage.output.pan, (Math.random() * 2 - 1) * pan / 100);
+    set(stage.filter.frequency, cutoff);
+    set(stage.filter.Q, 0.7 + Math.random() * 5 * filter / 100);
+    stage.pitchRatio = 2 ** ((Math.random() * 2 - 1) * pitch / 100);
+    return glideSeconds;
   }
 
   updateActiveTrackVoiceProcessing(trackIndex, processing, rampSeconds = 0.025) {
@@ -1945,160 +1831,13 @@ class PlaybackLayer {
     const bus = this.trackBuses?.[trackIndex];
     if (!bus || !handle) return handle;
     bus.activeVoices.add(handle);
-    handle.setPitchRatio?.(this.getMomentaryPitchRatio(trackIndex), 0.01);
+    handle.setPitchRatio?.(this.getEffectPitchRatio(trackIndex), 0.01);
     return handle;
   }
 
   unregisterActiveVoice(trackIndex, handle) {
     const bus = this.trackBuses?.[trackIndex];
     bus?.activeVoices?.delete(handle);
-  }
-
-  updateMomentaryTrackBus(trackIndex) {
-    const bus = this.trackBuses?.[trackIndex];
-    if (!bus) return;
-    const now = this.audioContext.currentTime;
-    const stutterActive = isMomentaryEffectPerforming(trackIndex, "stutter");
-    const anyVolumeMod = isMomentaryEffectPerforming(trackIndex, "crackle") || stutterActive || isMomentaryEffectPerforming(trackIndex, "glitch");
-
-    if (stutterActive) {
-      const stutter = getMomentaryEffectSettings(trackIndex, "stutter");
-      const cycleSeconds = 1 / clampMomentarySpeedHz(stutter.cycleSpeed, 12);
-      const delaySeconds = Math.max(0.012, Math.min(0.18, cycleSeconds * (0.2 + (clampUnitPercent(stutter.length, 52) / 100) * 0.6)));
-      bus.stutterDelay.delayTime.setTargetAtTime(delaySeconds, now, 0.01);
-      bus.stutterDryGain.gain.setTargetAtTime(0.08, now, 0.012);
-      bus.stutterSend.gain.setTargetAtTime(1, now, 0.012);
-      bus.stutterWetGain.gain.setTargetAtTime(0.9, now, 0.012);
-      bus.stutterFeedbackGain.gain.setTargetAtTime(0.78, now, 0.012);
-    } else {
-      bus.stutterDryGain.gain.setTargetAtTime(1, now, 0.012);
-      bus.stutterSend.gain.setTargetAtTime(0, now, 0.012);
-      bus.stutterWetGain.gain.setTargetAtTime(0, now, 0.012);
-      bus.stutterFeedbackGain.gain.setTargetAtTime(0, now, 0.012);
-    }
-
-    if (anyVolumeMod && !bus.momentaryLoopId) {
-      bus.momentaryRuntime.crackleNextTime = 0;
-      bus.momentaryRuntime.glitchNextTime = 0;
-      bus.momentaryRuntime.stutterPhaseStart = now;
-      bus.momentaryLoopId = window.setInterval(() => this.tickMomentaryTrackBus(trackIndex), 24);
-    } else if (!anyVolumeMod && bus.momentaryLoopId) {
-      window.clearInterval(bus.momentaryLoopId);
-      bus.momentaryLoopId = null;
-      bus.momentaryRuntime.crackleGain = 1;
-      bus.momentaryRuntime.glitchVolume = 1;
-      bus.momentaryRuntime.glitchPitchRatio = 1;
-      bus.momentaryRuntime.glitchPan = 0;
-      this.triggerCrackleNoiseBurst(bus, 0, 12000, 0.8, now);
-      this.setMomentaryAudioParam(bus.momentaryGain.gain, 1, now, 0.018);
-      this.setMomentaryAudioParam(bus.momentaryFilter.frequency, 16000, now, 0.018);
-      this.setMomentaryAudioParam(bus.momentaryFilter.Q, 0.7, now, 0.018);
-      this.setMomentaryAudioParam(bus.momentaryPanOffset.offset, 0, now, 0.018);
-      this.applyMomentaryPitchForTrack(trackIndex, 0.025);
-    }
-  }
-
-  tickMomentaryTrackBus(trackIndex) {
-    const bus = this.trackBuses?.[trackIndex];
-    if (!bus) return;
-    const now = this.audioContext.currentTime;
-    const runtime = bus.momentaryRuntime;
-
-    if (isMomentaryEffectPerforming(trackIndex, "crackle")) {
-      const crackle = getMomentaryEffectSettings(trackIndex, "crackle");
-      if (now >= runtime.crackleNextTime) {
-        const density = clampUnitPercent(crackle.density, 42) / 100;
-        const depth = clampUnitPercent(crackle.depth, 78) / 100;
-        const noiseAmount = clampCrackleNoiseAmount(crackle.noise, 100) / 100;
-        const noiseDensity = clampUnitPercent(crackle.noiseDensity, 100) / 100;
-        const noiseFilterFrequency = clampCrackleNoiseFilterFrequency(crackle.noiseFilter, 12000);
-        const noiseFilterQ = clampCrackleNoiseFilterQ(crackle.noiseQ, 0.8);
-        const cycleSeconds = 1 / clampMomentarySpeedHz(crackle.speed, 14);
-        const sampleValue = Math.random();
-        const dropoutThreshold = 1 - density;
-        const hit = sampleValue >= dropoutThreshold;
-        if (hit) {
-          const thresholdOvershoot = density > 0 ? (sampleValue - dropoutThreshold) / density : 0;
-          const dropoutGain = depth >= 0.995 ? 0.0001 : 1 - depth;
-          const noiseLevel = Math.min(0.95, (0.025 + depth * 0.2) * (0.65 + thresholdOvershoot * 0.35) * noiseAmount);
-          const burstDuration = cycleSeconds * (0.1 + thresholdOvershoot * 0.18);
-          runtime.crackleGain = Math.max(0.0001, dropoutGain);
-          if (Math.random() < noiseDensity) {
-            this.triggerCrackleNoiseBurst(
-              bus,
-              noiseLevel,
-              noiseFilterFrequency,
-              noiseFilterQ,
-              now,
-              burstDuration,
-            );
-          }
-        } else {
-          runtime.crackleGain = 1;
-        }
-        runtime.crackleNextTime = now + cycleSeconds;
-      }
-    } else {
-      runtime.crackleGain = 1;
-      this.triggerCrackleNoiseBurst(bus, 0, 12000, 0.8, now);
-    }
-
-    let stutterGain = 1;
-    if (isMomentaryEffectPerforming(trackIndex, "stutter")) {
-      const stutter = getMomentaryEffectSettings(trackIndex, "stutter");
-      const cycleSeconds = 1 / clampMomentarySpeedHz(stutter.cycleSpeed, 12);
-      const attack = clampMomentaryMs(stutter.attack, 0, 200, 8) / 1000;
-      const release = clampMomentaryMs(stutter.release, 0, 400, 46) / 1000;
-      const hold = Math.max(0.008, cycleSeconds * (clampUnitPercent(stutter.length, 52) / 100));
-      const phase = ((now - runtime.stutterPhaseStart) % cycleSeconds + cycleSeconds) % cycleSeconds;
-      if (phase < attack && attack > 0) {
-        stutterGain = phase / attack;
-      } else if (phase < hold) {
-        stutterGain = 1;
-      } else if (phase < hold + release && release > 0) {
-        stutterGain = Math.max(0, 1 - ((phase - hold) / release));
-      } else {
-        stutterGain = 0.03;
-      }
-    }
-
-    if (isMomentaryEffectPerforming(trackIndex, "glitch")) {
-      const glitch = getMomentaryEffectSettings(trackIndex, "glitch");
-      if (now >= runtime.glitchNextTime) {
-        const glideSeconds = this.getGlitchGlideSeconds(trackIndex);
-        const volumeAmount = clampUnitPercent(glitch.volume, 55) / 100;
-        const filterAmount = clampUnitPercent(glitch.filter, 48) / 100;
-        const panAmount = clampUnitPercent(glitch.pan, 60) / 100;
-        const pitchAmount = clampUnitPercent(glitch.pitch, 35) / 100;
-        runtime.glitchVolume = 1 - volumeAmount * Math.random() * 0.9;
-        runtime.glitchPan = (Math.random() * 2 - 1) * panAmount;
-        runtime.glitchPitchRatio = 2 ** (((Math.random() * 2 - 1) * 12 * pitchAmount) / 12);
-        const filterFloor = 16000 * (1 - filterAmount) + 180 * filterAmount;
-        const filterFrequency = filterFloor + Math.random() * (16000 - filterFloor);
-        this.setMomentaryAudioParam(bus.momentaryFilter.frequency, filterFrequency, now, glideSeconds);
-        this.setMomentaryAudioParam(bus.momentaryFilter.Q, 0.7 + Math.random() * 5 * filterAmount, now, glideSeconds);
-        this.setMomentaryAudioParam(bus.momentaryPanOffset.offset, runtime.glitchPan, now, glideSeconds);
-        this.applyMomentaryPitchForTrack(trackIndex, glideSeconds);
-        runtime.glitchNextTime = now + (1 / clampMomentarySpeedHz(glitch.speed, 7));
-      }
-    } else {
-      if (runtime.glitchPitchRatio !== 1) {
-        runtime.glitchPitchRatio = 1;
-        this.applyMomentaryPitchForTrack(trackIndex, 0.025);
-      }
-      runtime.glitchVolume = 1;
-      runtime.glitchPan = 0;
-      this.setMomentaryAudioParam(bus.momentaryFilter.frequency, 16000, now, 0.018);
-      this.setMomentaryAudioParam(bus.momentaryFilter.Q, 0.7, now, 0.018);
-      this.setMomentaryAudioParam(bus.momentaryPanOffset.offset, 0, now, 0.018);
-    }
-
-    const crackleActive = isMomentaryEffectPerforming(trackIndex, "crackle");
-    const stutterActive = isMomentaryEffectPerforming(trackIndex, "stutter");
-    const glitchActive = isMomentaryEffectPerforming(trackIndex, "glitch");
-    const gain = Math.max(0.0001, Math.min(1.25, runtime.crackleGain * stutterGain * runtime.glitchVolume));
-    const gainGlide = glitchActive ? this.getGlitchGlideSeconds(trackIndex) : stutterActive ? 0.008 : crackleActive ? 0 : 0.008;
-    this.setMomentaryAudioParam(bus.momentaryGain.gain, gain, now, gainGlide);
   }
 
   createVoice({
@@ -2126,14 +1865,14 @@ class PlaybackLayer {
     voiceIndex = null,
   }) {
     const baseBuffer = sampleLayer?.buffer;
-    const spinReverse = this.getMomentarySpinSignedRate(trackIndex) < 0;
+    const spinReverse = this.getSpinSignedRate(trackIndex) < 0;
     const effectiveReverse = Boolean(reverse) !== spinReverse;
     const buffer = effectiveReverse ? sampleLayer?.reversedBuffer : baseBuffer;
     if (!buffer) return false;
 
     const source = this.audioContext.createBufferSource();
     source.buffer = buffer;
-    source.playbackRate.setValueAtTime(rate * this.getMomentaryPitchRatio(trackIndex), when);
+    source.playbackRate.setValueAtTime(rate * this.getEffectPitchRatio(trackIndex), when);
 
     const safeDuration = Math.max(0.02, Math.min(duration, buffer.duration));
     const maxOffset = Math.max(0, buffer.duration - safeDuration);
@@ -2165,7 +1904,6 @@ class PlaybackLayer {
     } else {
       (grainGain ?? voiceGain).connect(busInput);
     }
-    if (!outputNode) this.scheduleTrackRepeats(trackIndex, voicePan ?? voiceGain, when);
 
     const intendedOffset = effectiveReverse ? buffer.duration - offset - safeDuration : offset;
     const playbackOffset = Math.max(0, Math.min(maxOffset, intendedOffset));
@@ -2182,7 +1920,7 @@ class PlaybackLayer {
       processingNodes.update?.(getVoiceSampleProcessing(liveVoice), rampSeconds);
       if (voicePan && panSide !== 0 && liveVoice.mode === "granular") {
         const spreadAmount = Math.max(0, Math.min(100, Number(liveVoice.grainStereoSpread) || 0)) / 100;
-        this.setMomentaryAudioParam(voicePan.pan, clampPan(panSide * spreadAmount), this.audioContext.currentTime, rampSeconds);
+        this.setAudioParam(voicePan.pan, clampPan(panSide * spreadAmount), this.audioContext.currentTime, rampSeconds);
       }
     };
     const liveUpdateDelayMs = Math.max(0, Math.floor((when - this.audioContext.currentTime - 0.006) * 1000));
@@ -2193,14 +1931,14 @@ class PlaybackLayer {
     let stopped = false;
     const handle = this.registerActiveVoice(trackIndex, {
       setPitchRatio: (ratio, rampSeconds = 0.025) => {
-        this.setMomentaryAudioParam(source.playbackRate, rate * ratio, this.audioContext.currentTime, rampSeconds);
+        this.setAudioParam(source.playbackRate, rate * ratio, this.audioContext.currentTime, rampSeconds);
       },
       setProcessing: (nextProcessing, rampSeconds = 0.025) => {
         processingNodes.update?.(nextProcessing, rampSeconds);
       },
       setStereoSpread: (spreadAmount, rampSeconds = 0.025) => {
         if (!voicePan || panSide === 0) return;
-        this.setMomentaryAudioParam(voicePan.pan, clampPan(panSide * spreadAmount), this.audioContext.currentTime, rampSeconds);
+        this.setAudioParam(voicePan.pan, clampPan(panSide * spreadAmount), this.audioContext.currentTime, rampSeconds);
       },
       stop: (stopWhen = this.audioContext.currentTime) => {
         if (stopped) return;
@@ -2274,11 +2012,11 @@ class PlaybackLayer {
       const useFilter = filterFrequency < 15999 || filterQ > 0.81 || (nextProcessing?.filterType && nextProcessing.filterType !== "lowpass");
 
       filterNode.type = FILTER_TYPES.includes(nextProcessing?.filterType) ? nextProcessing.filterType : "lowpass";
-      this.setMomentaryAudioParam(filterNode.frequency, filterFrequency, now, rampSeconds);
-      this.setMomentaryAudioParam(filterNode.Q, filterQ, now, rampSeconds);
-      this.setMomentaryAudioParam(filterDryGain.gain, useFilter ? 0 : 1, now, rampSeconds);
-      this.setMomentaryAudioParam(filterWetGain.gain, useFilter ? 1 : 0, now, rampSeconds);
-      this.setMomentaryAudioParam(makeupGain.gain, amplitude, now, rampSeconds);
+      this.setAudioParam(filterNode.frequency, filterFrequency, now, rampSeconds);
+      this.setAudioParam(filterNode.Q, filterQ, now, rampSeconds);
+      this.setAudioParam(filterDryGain.gain, useFilter ? 0 : 1, now, rampSeconds);
+      this.setAudioParam(filterWetGain.gain, useFilter ? 1 : 0, now, rampSeconds);
+      this.setAudioParam(makeupGain.gain, amplitude, now, rampSeconds);
       reduction?.update(nextProcessing);
     };
 
@@ -2390,7 +2128,6 @@ class PlaybackLayer {
     const busInput = this.trackBuses?.[settings.trackIndex]?.input ?? this.output;
     eventInput.connect(eventGain);
     eventGain.connect(busInput);
-    this.scheduleTrackRepeats(settings.trackIndex, eventGain, when);
     const grainHandles = [];
 
     let triggered = false;
@@ -2572,7 +2309,7 @@ class PlaybackLayer {
 
     oscillator.type = SYNTH_WAVES.includes(settings.wave) ? settings.wave : "sine";
     if (periodicWave) oscillator.setPeriodicWave(periodicWave);
-    oscillator.frequency.setValueAtTime(frequency * this.getMomentaryPitchRatio(settings.trackIndex), when);
+    oscillator.frequency.setValueAtTime(frequency * this.getEffectPitchRatio(settings.trackIndex), when);
     noiseSource.buffer = this.noiseBuffer;
     noiseSource.loop = true;
 
@@ -2608,7 +2345,6 @@ class PlaybackLayer {
     }
     filterNode.connect(ampGain);
     ampGain.connect(busInput);
-    this.scheduleTrackRepeats(settings.trackIndex, ampGain, when);
 
     oscillator.start(when);
     noiseSource.start(when);
@@ -2618,7 +2354,7 @@ class PlaybackLayer {
     let stopped = false;
     const handle = this.registerActiveVoice(settings.trackIndex, {
       setPitchRatio: (ratio, rampSeconds = 0.025) => {
-        this.setMomentaryAudioParam(oscillator.frequency, frequency * ratio, this.audioContext.currentTime, rampSeconds);
+        this.setAudioParam(oscillator.frequency, frequency * ratio, this.audioContext.currentTime, rampSeconds);
       },
       stop: (stopWhen = this.audioContext.currentTime) => {
         if (stopped) return;
@@ -2651,7 +2387,7 @@ class PlaybackLayer {
   triggerFmSynth(settings, when = this.audioContext.currentTime, noteDuration = 0.1) {
     const audioContext = this.audioContext;
     const baseFrequency = midiToFrequency(settings.tuneMidi);
-    let pitchRatio = this.getMomentaryPitchRatio(settings.trackIndex);
+    let pitchRatio = this.getEffectPitchRatio(settings.trackIndex);
     const busInput = this.trackBuses?.[settings.trackIndex]?.input ?? this.output;
     const createOperator = (wave, shape, fold, ratio) => {
       const isNoise = wave === "noise";
@@ -2763,7 +2499,6 @@ class PlaybackLayer {
     const envelopeTiming = applyTrackEnvelopeToGain(ampGain.gain, when, holdDuration, settings.envelope, level);
     filterNode.connect(ampGain);
     ampGain.connect(busInput);
-    this.scheduleTrackRepeats(settings.trackIndex, ampGain, when);
     [mod1.source, mod2.source, carrier.source].forEach((source) => {
       source.start(when);
       source.stop(envelopeTiming.stopTime);
@@ -2959,7 +2694,14 @@ class TransportLayer {
     }
     resetTrackPlaybackState();
     this.nextStepTime = this.audioContext.currentTime + 0.03;
-    this.intervalId = window.setInterval(() => this.tick(), this.lookaheadMs);
+    this.intervalId = window.setInterval(() => {
+      try {
+        this.tick();
+      } catch (error) {
+        this.stop();
+        setDiagnostics(`transport stopped: ${error.message}`, "error");
+      }
+    }, this.lookaheadMs);
   }
 
   stop() {
@@ -2975,7 +2717,7 @@ class TransportLayer {
   }
 
   tick() {
-    while (this.nextStepTime < this.audioContext.currentTime + this.scheduleAheadTime) {
+    while (this.intervalId !== null && this.nextStepTime < this.audioContext.currentTime + this.scheduleAheadTime) {
       this.scheduleStep(this.currentStep, this.nextStepTime);
       this.advance();
     }
@@ -2988,7 +2730,6 @@ class TransportLayer {
       const playbackPattern = getTrackPlaybackPattern(track);
       const patternForPlayback = playbackPattern ?? getTrackPattern(track);
       if (!playbackPattern && this.state.composer.enabled) return;
-      if (isMomentaryEffectPerforming(trackIndex, "stutter")) return;
       if (!shouldAdvanceTrackStep(track, baseStep, patternForPlayback)) return;
       const playbackState = this.state.trackPlaybackState[track.id - 1];
       if (playbackState?.hasCompletedPatternCycle) {
@@ -3259,26 +3000,6 @@ const state = {
     offset: 0,
     width: 1,
   },
-  filterOverlay: {
-    open: false,
-    trackIndex: 0,
-    effectKey: "filter",
-  },
-  delayOverlay: {
-    open: false,
-    trackIndex: 0,
-    effectKey: "delay",
-  },
-  driftOverlay: {
-    open: false,
-    trackIndex: 0,
-    effectKey: "drift",
-  },
-  swellOverlay: {
-    open: false,
-    trackIndex: 0,
-    effectKey: "swell",
-  },
   defaultSampleLoaded: false,
   defaultSampleLoadPromise: null,
   sampleLoading: false,
@@ -3319,14 +3040,7 @@ const state = {
     mode: "semitone",
     amount: 0,
   },
-  selectedEffectSettings: {
-    trackIndex: 0,
-    effectKey: "filter",
-  },
-  selectedMomentaryEffectSettings: {
-    trackIndex: 0,
-    effectKey: "crackle",
-  },
+  selectedEffectSlot: null,
   sequencerEditMode: "step",
   selectedStepKeys: new Set(),
   pitchRangeAnchorMidi: null,
@@ -3337,14 +3051,12 @@ const state = {
   mixVolume: DEFAULT_MIXER_VOLUME,
   composer: createDefaultComposerState(),
   patternSwitcher: createDefaultPatternSwitcherState(),
-  momentaryEffects: createDefaultMomentaryEffectsState(),
 };
 
 const sampleCache = new Map();
 const pendingStepProbabilityRolls = new WeakMap();
-const momentaryHeldEffectKeys = new Set();
-const momentarySpinGestureTrackIndexes = new Set();
-const momentarySpinSnapAnimations = new Map();
+const spinGestures = new Map();
+let effectLibraryAnchor = null;
 let pitchKeyClickFeedback = null;
 let pitchKeyClickFeedbackTimer = null;
 
@@ -3534,7 +3246,6 @@ function refreshAfterSequencerTrackOperation(trackIndex = state.selectedTrackInd
   syncUi();
   renderTrackSelector();
   renderEffectsMatrix();
-  renderMomentaryEffectsMatrix();
   renderSequencePatternSwitcher();
   renderMixer();
   renderPattern();
@@ -3925,67 +3636,12 @@ function getSelectedTrack() {
   return state.tracks[state.selectedTrackIndex];
 }
 
-function getTrackEffectContainer(trackOrIndex) {
-  const track = Number.isInteger(trackOrIndex) ? state.tracks[trackOrIndex] : trackOrIndex;
-  const activePattern = getTrackPattern(track);
-  return activePattern?.effects ?? createTrackEffects();
+function getEffectSlot({ trackIndex, patternIndex, slotIndex }) {
+  return state.tracks[trackIndex].patterns[patternIndex].effects[slotIndex];
 }
 
-function getSelectedEffectSettingsState() {
-  const trackIndex = Math.max(0, Math.min(TRACK_COUNT - 1, Number(state.selectedEffectSettings?.trackIndex) || 0));
-  const effectKey = EFFECT_KEYS.includes(state.selectedEffectSettings?.effectKey)
-    ? state.selectedEffectSettings.effectKey
-    : "filter";
-  state.selectedEffectSettings = { trackIndex, effectKey };
-  return state.selectedEffectSettings;
-}
-
-function getSelectedMomentaryEffectSettingsState() {
-  const trackIndex = Math.max(0, Math.min(TRACK_COUNT - 1, Number(state.selectedMomentaryEffectSettings?.trackIndex) || 0));
-  const effectKey = MOMENTARY_EFFECT_KEYS.includes(state.selectedMomentaryEffectSettings?.effectKey)
-    ? state.selectedMomentaryEffectSettings.effectKey
-    : "crackle";
-  state.selectedMomentaryEffectSettings = { trackIndex, effectKey };
-  return state.selectedMomentaryEffectSettings;
-}
-
-function getMomentaryTrackSettings(trackIndex) {
-  const safeIndex = Math.max(0, Math.min(TRACK_COUNT - 1, Number(trackIndex) || 0));
-  const fallback = createDefaultMomentaryEffectSettings();
-  state.momentaryEffects.settings[safeIndex] = normalizeMomentaryEffectSettings(
-    state.momentaryEffects.settings[safeIndex],
-    fallback,
-  );
-  return state.momentaryEffects.settings[safeIndex];
-}
-
-function getMomentaryEffectSettings(trackIndex, effectKey) {
-  const settings = getMomentaryTrackSettings(trackIndex);
-  return settings[effectKey] ?? createDefaultMomentaryEffectSettings()[effectKey];
-}
-
-function isMomentaryEffectArmed(trackIndex, effectKey) {
-  return Boolean(state.momentaryEffects.armed?.[trackIndex]?.[effectKey]);
-}
-
-function isMomentaryEffectPerforming(trackIndex, effectKey) {
-  const gestureActive = effectKey === "speed"
-    && momentarySpinGestureTrackIndexes.has(trackIndex)
-    && Math.abs(clampMomentarySpinDirection(getMomentaryEffectSettings(trackIndex, "speed").direction, 0)) >= 0.5;
-  return Boolean((state.momentaryEffects.active?.[effectKey] || gestureActive) && isMomentaryEffectArmed(trackIndex, effectKey));
-}
-
-function selectPatternEffectSettings(trackIndex, effectKey) {
-  if (!state.tracks[trackIndex] || !EFFECT_KEYS.includes(effectKey)) return;
-  state.selectedTrackIndex = trackIndex;
-  state.selectedEffectSettings = { trackIndex, effectKey };
-  syncUi();
-  renderTrackSelector();
-  renderEffectsMatrix();
-  renderMixer();
-  renderPattern();
-  drawWaveform();
-  writeStoredSession();
+function getSelectedEffectSlot() {
+  return state.selectedEffectSlot ? getEffectSlot(state.selectedEffectSlot) : null;
 }
 
 function createEffectSettingsSlider({
@@ -4019,7 +3675,7 @@ function createEffectSettingsSlider({
   if (inputClass) input.className = inputClass;
   input.addEventListener("input", () => onInput?.(input));
   if (onChange) input.addEventListener("change", () => onChange(input));
-  if (onPointerDown) input.addEventListener("pointerdown", () => onPointerDown(input));
+  if (onPointerDown) input.addEventListener("pointerdown", (event) => onPointerDown(input, event));
   if (onPointerUp) {
     input.addEventListener("pointerup", () => onPointerUp(input));
     input.addEventListener("pointercancel", () => onPointerUp(input));
@@ -4051,15 +3707,13 @@ function createEffectSettingsText({ id, label, value, onChange }) {
   return field;
 }
 
-function renderPatternEffectSettingsControls(effectKey) {
+function renderEffectSettingsControls(effectKey, settings) {
   const body = ui.patternEffectSettingsBody;
-  if (!body) return;
-  body.innerHTML = "";
+  body.replaceChildren();
   body.dataset.effectKey = effectKey;
-  const selection = getSelectedEffectSettingsState();
 
   if (effectKey === "filter") {
-    const filter = getTrackFilter(selection.trackIndex);
+    const filter = settings;
     const typeGroup = document.createElement("fieldset");
     typeGroup.className = "radio-group";
     const legend = document.createElement("legend");
@@ -4074,7 +3728,7 @@ function renderPatternEffectSettingsControls(effectKey) {
       radio.value = type;
       radio.checked = filter.type === type;
       radio.addEventListener("change", () => {
-        if (radio.checked) updateTrackFilter(getSelectedEffectSettingsState().trackIndex, { type });
+        if (radio.checked) updateSelectedEffectSettings({ type });
       });
       const span = document.createElement("span");
       span.textContent = formatFilterTypeLabel(type);
@@ -4091,7 +3745,7 @@ function renderPatternEffectSettingsControls(effectKey) {
         max: 16000,
         value: Math.round(filter.frequency),
         valueText: formatFilterFrequency(filter.frequency),
-        onInput: (input) => updateTrackFilter(getSelectedEffectSettingsState().trackIndex, { frequency: Number(input.value) }),
+        onInput: (input) => updateSelectedEffectSettings({ frequency: Number(input.value) }),
       }),
       createEffectSettingsSlider({
         id: "pattern-effect-filter-q",
@@ -4101,32 +3755,32 @@ function renderPatternEffectSettingsControls(effectKey) {
         step: 0.1,
         value: filter.q,
         valueText: formatFilterQ(filter.q),
-        onInput: (input) => updateTrackFilter(getSelectedEffectSettingsState().trackIndex, { q: Number(input.value) }),
+        onInput: (input) => updateSelectedEffectSettings({ q: Number(input.value) }),
       }),
     );
     return;
   }
 
   if (effectKey === "delay") {
-    const delay = getTrackDelay(selection.trackIndex);
+    const delay = settings;
     body.append(
       createEffectSettingsSlider({
         id: "pattern-effect-delay-time",
         label: "Time",
         min: 40,
-        max: 1200,
+        max: MAX_DELAY_TIME_MS,
         value: delay.time,
         valueText: formatDelayTime(delay.time),
-        onInput: (input) => updateTrackDelay(getSelectedEffectSettingsState().trackIndex, { time: Number(input.value) }),
+        onInput: (input) => updateSelectedEffectSettings({ time: Number(input.value) }),
       }),
       createEffectSettingsSlider({
         id: "pattern-effect-delay-repeats",
         label: "Repeats",
         min: 1,
-        max: 5,
+        max: MAX_DELAY_REPEATS,
         value: delay.repeats,
         valueText: String(delay.repeats),
-        onInput: (input) => updateTrackDelay(getSelectedEffectSettingsState().trackIndex, { repeats: Number(input.value) }),
+        onInput: (input) => updateSelectedEffectSettings({ repeats: Number(input.value) }),
       }),
       createEffectSettingsSlider({
         id: "pattern-effect-delay-decay",
@@ -4136,7 +3790,7 @@ function renderPatternEffectSettingsControls(effectKey) {
         step: 10,
         value: delay.decay,
         valueText: formatDelayDecay(delay.decay),
-        onInput: (input) => updateTrackDelay(getSelectedEffectSettingsState().trackIndex, { decay: Number(input.value) }),
+        onInput: (input) => updateSelectedEffectSettings({ decay: Number(input.value) }),
       }),
       createEffectSettingsSlider({
         id: "pattern-effect-delay-echo-level",
@@ -4145,7 +3799,7 @@ function renderPatternEffectSettingsControls(effectKey) {
         max: 10,
         value: delay.echoLevel,
         valueText: `${delayEchoGain(delay.echoLevel).toFixed(2)}×`,
-        onInput: (input) => updateTrackDelay(getSelectedEffectSettingsState().trackIndex, { echoLevel: Number(input.value) }),
+        onInput: (input) => updateSelectedEffectSettings({ echoLevel: Number(input.value) }),
       }),
       createEffectSettingsSlider({
         id: "pattern-effect-delay-tone",
@@ -4154,7 +3808,7 @@ function renderPatternEffectSettingsControls(effectKey) {
         max: 100,
         value: delay.tone,
         valueText: formatDelayTone(delay.tone),
-        onInput: (input) => updateTrackDelay(getSelectedEffectSettingsState().trackIndex, { tone: Number(input.value) }),
+        onInput: (input) => updateSelectedEffectSettings({ tone: Number(input.value) }),
       }),
       createEffectSettingsSlider({
         id: "pattern-effect-delay-mix",
@@ -4163,21 +3817,21 @@ function renderPatternEffectSettingsControls(effectKey) {
         max: 100,
         value: delay.mix,
         valueText: formatPercent(delay.mix),
-        onInput: (input) => updateTrackDelay(getSelectedEffectSettingsState().trackIndex, { mix: Number(input.value) }),
+        onInput: (input) => updateSelectedEffectSettings({ mix: Number(input.value) }),
       }),
     );
     return;
   }
 
   if (effectKey === "drift") {
-    const drift = getTrackDrift(selection.trackIndex);
+    const drift = settings;
     body.append(
       createEffectSettingsText({
         id: "pattern-effect-drift-rate",
         label: "Rate (s)",
         value: drift.rate,
-        onChange: (input) => updateTrackDrift(getSelectedEffectSettingsState().trackIndex, {
-          rate: sanitizeFloatField(input, getTrackDrift(getSelectedEffectSettingsState().trackIndex).rate),
+        onChange: (input) => updateSelectedEffectSettings({
+          rate: sanitizeFloatField(input, getSelectedEffectSlot()?.settings.rate ?? drift.rate),
         }),
       }),
       createEffectSettingsSlider({
@@ -4187,21 +3841,21 @@ function renderPatternEffectSettingsControls(effectKey) {
         max: 100,
         value: Math.round(drift.amount),
         valueText: `${Math.round(drift.amount)}%`,
-        onInput: (input) => updateTrackDrift(getSelectedEffectSettingsState().trackIndex, { amount: Number(input.value) }),
+        onInput: (input) => updateSelectedEffectSettings({ amount: Number(input.value) }),
       }),
     );
     return;
   }
 
   if (effectKey === "swell") {
-    const swell = getTrackSwell(selection.trackIndex);
+    const swell = settings;
     body.append(
       createEffectSettingsText({
         id: "pattern-effect-swell-rate",
         label: "Rate (s)",
         value: swell.rate,
-        onChange: (input) => updateTrackSwell(getSelectedEffectSettingsState().trackIndex, {
-          rate: sanitizeFloatField(input, getTrackSwell(getSelectedEffectSettingsState().trackIndex).rate),
+        onChange: (input) => updateSelectedEffectSettings({
+          rate: sanitizeFloatField(input, getSelectedEffectSlot()?.settings.rate ?? swell.rate),
         }),
       }),
       createEffectSettingsSlider({
@@ -4211,33 +3865,253 @@ function renderPatternEffectSettingsControls(effectKey) {
         max: 100,
         value: Math.round(swell.amount),
         valueText: `${Math.round(swell.amount)}%`,
-        onInput: (input) => updateTrackSwell(getSelectedEffectSettingsState().trackIndex, { amount: Number(input.value) }),
+        onInput: (input) => updateSelectedEffectSettings({ amount: Number(input.value) }),
+      }),
+    );
+  }
+
+  if (effectKey === "crackle") {
+    const crackle = settings;
+    const layout = document.createElement("div");
+    layout.className = "momentary-crackle-settings-layout";
+    layout.append(
+      createMomentarySettingsGroup("Crackle", [
+        createEffectSettingsSlider({
+          id: "momentary-effect-crackle-speed",
+          label: "Speed",
+          min: 0.5,
+          max: 40,
+          step: 0.5,
+          value: crackle.speed,
+          valueText: `${crackle.speed.toFixed(crackle.speed >= 10 ? 0 : 1)} Hz`,
+          onInput: (input) => updateSelectedEffectSettings({ speed: Number(input.value) }),
+        }),
+        createEffectSettingsSlider({
+          id: "momentary-effect-crackle-density",
+          label: "Density",
+          min: 0,
+          max: 100,
+          value: Math.round(crackle.density),
+          valueText: `${Math.round(crackle.density)}%`,
+          onInput: (input) => updateSelectedEffectSettings({ density: Number(input.value) }),
+        }),
+        createEffectSettingsSlider({
+          id: "momentary-effect-crackle-depth",
+          label: "Depth",
+          min: 0,
+          max: 100,
+          value: Math.round(crackle.depth),
+          valueText: `${Math.round(crackle.depth)}%`,
+          onInput: (input) => updateSelectedEffectSettings({ depth: Number(input.value) }),
+        }),
+      ]),
+      createMomentarySettingsGroup("Noise", [
+        createEffectSettingsSlider({
+          id: "momentary-effect-crackle-noise",
+          label: "Level",
+          min: 0,
+          max: 400,
+          value: Math.round(crackle.noise),
+          valueText: `${Math.round(crackle.noise)}%`,
+          onInput: (input) => updateSelectedEffectSettings({ noise: Number(input.value) }),
+        }),
+        createEffectSettingsSlider({
+          id: "momentary-effect-crackle-noise-density",
+          label: "Density",
+          min: 0,
+          max: 100,
+          value: Math.round(crackle.noiseDensity),
+          valueText: `${Math.round(crackle.noiseDensity)}%`,
+          onInput: (input) => updateSelectedEffectSettings({ noiseDensity: Number(input.value) }),
+        }),
+        createEffectSettingsSlider({
+          id: "momentary-effect-crackle-noise-filter",
+          label: "Filter",
+          min: 1200,
+          max: 16000,
+          step: 100,
+          value: Math.round(crackle.noiseFilter),
+          valueText: formatFilterFrequency(crackle.noiseFilter),
+          onInput: (input) => updateSelectedEffectSettings({ noiseFilter: Number(input.value) }),
+        }),
+        createEffectSettingsSlider({
+          id: "momentary-effect-crackle-noise-q",
+          label: "Q",
+          min: 0.1,
+          max: 12,
+          step: 0.1,
+          value: crackle.noiseQ,
+          valueText: crackle.noiseQ.toFixed(1),
+          onInput: (input) => updateSelectedEffectSettings({ noiseQ: Number(input.value) }),
+        }),
+      ]),
+    );
+    body.append(
+      layout,
+    );
+    return;
+  }
+
+  if (effectKey === "stutter") {
+    const stutter = settings;
+    body.append(
+      createEffectSettingsSlider({
+        id: "momentary-effect-stutter-attack",
+        label: "Attack",
+        min: 0,
+        max: 200,
+        value: Math.round(stutter.attack),
+        valueText: `${Math.round(stutter.attack)} ms`,
+        onInput: (input) => updateSelectedEffectSettings({ attack: Number(input.value) }),
+      }),
+      createEffectSettingsSlider({
+        id: "momentary-effect-stutter-release",
+        label: "Release",
+        min: 0,
+        max: 400,
+        value: Math.round(stutter.release),
+        valueText: `${Math.round(stutter.release)} ms`,
+        onInput: (input) => updateSelectedEffectSettings({ release: Number(input.value) }),
+      }),
+      createEffectSettingsSlider({
+        id: "momentary-effect-stutter-length",
+        label: "Length",
+        min: 0,
+        max: 100,
+        value: Math.round(stutter.length),
+        valueText: `${Math.round(stutter.length)}%`,
+        onInput: (input) => updateSelectedEffectSettings({ length: Number(input.value) }),
+      }),
+      createEffectSettingsSlider({
+        id: "momentary-effect-stutter-cycle-speed",
+        label: "Cycle Speed",
+        min: 0.5,
+        max: 40,
+        step: 0.5,
+        value: stutter.cycleSpeed,
+        valueText: `${stutter.cycleSpeed.toFixed(stutter.cycleSpeed >= 10 ? 0 : 1)} Hz`,
+        onInput: (input) => updateSelectedEffectSettings({ cycleSpeed: Number(input.value) }),
+      }),
+    );
+    return;
+  }
+
+  if (effectKey === "speed") {
+    const speed = settings;
+    body.append(
+      createMomentarySpinDirectionSlider(speed),
+      createEffectSettingsSlider({
+        id: "momentary-effect-speed-drag",
+        label: "Drag",
+        min: 0,
+        max: 200,
+        step: 1,
+        value: Math.round(speed.drag),
+        valueText: formatMomentarySpinDrag(speed.drag),
+        onInput: (input) => updateSelectedEffectSettings({ drag: Number(input.value) }),
+      }),
+      createEffectSettingsSlider({
+        id: "momentary-effect-speed-range",
+        label: "Range",
+        min: 0,
+        max: 300,
+        step: 1,
+        value: Math.round(speed.range),
+        valueText: formatMomentarySpinRange(speed.range),
+        onInput: (input) => updateSelectedEffectSettings({ range: Number(input.value) }),
+      }),
+    );
+    return;
+  }
+
+  if (effectKey === "glitch") {
+    const glitch = settings;
+    body.append(
+      createEffectSettingsSlider({
+        id: "momentary-effect-glitch-speed",
+        label: "Speed",
+        min: 0.5,
+        max: 40,
+        step: 0.5,
+        value: glitch.speed,
+        valueText: `${glitch.speed.toFixed(glitch.speed >= 10 ? 0 : 1)} Hz`,
+        onInput: (input) => updateSelectedEffectSettings({ speed: Number(input.value) }),
+      }),
+      createEffectSettingsSlider({
+        id: "momentary-effect-glitch-pitch",
+        label: "Pitch",
+        min: 0,
+        max: 100,
+        value: Math.round(glitch.pitch),
+        valueText: `${Math.round(glitch.pitch)}%`,
+        onInput: (input) => updateSelectedEffectSettings({ pitch: Number(input.value) }),
+      }),
+      createEffectSettingsSlider({
+        id: "momentary-effect-glitch-volume",
+        label: "Volume",
+        min: 0,
+        max: 100,
+        value: Math.round(glitch.volume),
+        valueText: `${Math.round(glitch.volume)}%`,
+        onInput: (input) => updateSelectedEffectSettings({ volume: Number(input.value) }),
+      }),
+      createEffectSettingsSlider({
+        id: "momentary-effect-glitch-filter",
+        label: "Filter",
+        min: 0,
+        max: 100,
+        value: Math.round(glitch.filter),
+        valueText: `${Math.round(glitch.filter)}%`,
+        onInput: (input) => updateSelectedEffectSettings({ filter: Number(input.value) }),
+      }),
+      createEffectSettingsSlider({
+        id: "momentary-effect-glitch-pan",
+        label: "Pan",
+        min: 0,
+        max: 100,
+        value: Math.round(glitch.pan),
+        valueText: `${Math.round(glitch.pan)}%`,
+        onInput: (input) => updateSelectedEffectSettings({ pan: Number(input.value) }),
+      }),
+      createEffectSettingsSlider({
+        id: "momentary-effect-glitch-glide",
+        label: "Glide",
+        min: 0,
+        max: 100,
+        value: Math.round(glitch.glide),
+        valueText: `${Math.round(glitch.glide)}%`,
+        onInput: (input) => updateSelectedEffectSettings({ glide: Number(input.value) }),
       }),
     );
   }
 }
 
 function syncPatternEffectSettingsPanel() {
-  if (!ui.patternEffectSettingsBody) return;
-  const selection = getSelectedEffectSettingsState();
-  const track = state.tracks[selection.trackIndex] ?? getSelectedTrack();
-  const effect = getTrackEffectContainer(track)[selection.effectKey];
-  const label = EFFECT_LABELS[selection.effectKey] ?? selection.effectKey;
-
-  if (ui.patternEffectSettingsTitle) {
-    ui.patternEffectSettingsTitle.textContent = `${label} Settings`;
-  }
-  if (ui.patternEffectSettingsTrack) {
-    ui.patternEffectSettingsTrack.textContent = `${track.name} • Pattern ${track.activePatternIndex + 1} • ${effect.enabled ? "Enabled" : "Off"}`;
-  }
-
-  if (ui.patternEffectSettingsBody.dataset.effectKey !== selection.effectKey) {
-    renderPatternEffectSettingsControls(selection.effectKey);
-  }
-
   const root = ui.patternEffectSettingsBody;
-  if (selection.effectKey === "filter") {
-    const filter = getTrackFilter(track);
+  const selection = state.selectedEffectSlot;
+  const slot = getSelectedEffectSlot();
+  if (!slot) {
+    ui.patternEffectSettingsTitle.textContent = "Effect settings";
+    ui.patternEffectSettingsTrack.textContent = "Choose an empty slot to add an effect. Right-click an assigned slot to change it.";
+    root.replaceChildren();
+    delete root.dataset.effectKey;
+    return;
+  }
+
+  const { key, settings, enabled } = slot;
+  const track = state.tracks[selection.trackIndex];
+  let status = enabled ? "On" : "Off";
+  if (enabled && key === "speed") {
+    const isLive = getTrackBusPattern(track) === track.patterns[selection.patternIndex];
+    status = isLive && spinGestures.has(slot) ? "Spinning" : "On · Drag Direction";
+  }
+  ui.patternEffectSettingsTitle.textContent = `${EFFECT_LABELS[key]} Settings`;
+  ui.patternEffectSettingsTrack.textContent = `${track.name} • Pattern ${selection.patternIndex + 1} • Slot ${selection.slotIndex + 1} • ${status}`;
+
+  if (root.dataset.effectKey !== key) renderEffectSettingsControls(key, settings);
+
+  if (key === "filter") {
+    const filter = settings;
     root.querySelectorAll('input[name="pattern-effect-filter-type"]').forEach((radio) => {
       radio.checked = radio.value === filter.type;
     });
@@ -4249,8 +4123,8 @@ function syncPatternEffectSettingsPanel() {
     const qValue = root.querySelector("#pattern-effect-filter-q-value");
     if (q instanceof HTMLInputElement) q.value = String(filter.q);
     if (qValue) qValue.textContent = formatFilterQ(filter.q);
-  } else if (selection.effectKey === "delay") {
-    const delay = getTrackDelay(track);
+  } else if (key === "delay") {
+    const delay = settings;
     [
       ["time", delay.time, formatDelayTime(delay.time)],
       ["repeats", delay.repeats, String(delay.repeats)],
@@ -4264,384 +4138,23 @@ function syncPatternEffectSettingsPanel() {
       if (input instanceof HTMLInputElement) input.value = String(value);
       if (pill) pill.textContent = text;
     });
-  } else if (selection.effectKey === "drift") {
-    const drift = getTrackDrift(track);
+  } else if (key === "drift") {
+    const drift = settings;
     const rate = root.querySelector("#pattern-effect-drift-rate");
     const amount = root.querySelector("#pattern-effect-drift-amount");
     const amountValue = root.querySelector("#pattern-effect-drift-amount-value");
     if (rate instanceof HTMLInputElement) rate.value = String(drift.rate);
     if (amount instanceof HTMLInputElement) amount.value = String(Math.round(drift.amount));
     if (amountValue) amountValue.textContent = `${Math.round(drift.amount)}%`;
-  } else if (selection.effectKey === "swell") {
-    const swell = getTrackSwell(track);
+  } else if (key === "swell") {
+    const swell = settings;
     const rate = root.querySelector("#pattern-effect-swell-rate");
     const amount = root.querySelector("#pattern-effect-swell-amount");
     const amountValue = root.querySelector("#pattern-effect-swell-amount-value");
     if (rate instanceof HTMLInputElement) rate.value = String(swell.rate);
     if (amount instanceof HTMLInputElement) amount.value = String(Math.round(swell.amount));
     if (amountValue) amountValue.textContent = `${Math.round(swell.amount)}%`;
-  }
-
-  refreshRangeFills(root);
-}
-
-function cancelMomentarySpinSnap(trackIndex) {
-  const frameId = momentarySpinSnapAnimations.get(trackIndex);
-  if (frameId) window.cancelAnimationFrame(frameId);
-  momentarySpinSnapAnimations.delete(trackIndex);
-}
-
-function beginMomentarySpinGesture(trackIndex) {
-  if (!state.tracks[trackIndex]) return;
-  cancelMomentarySpinSnap(trackIndex);
-  if (!momentarySpinGestureTrackIndexes.has(trackIndex)) {
-    momentarySpinGestureTrackIndexes.add(trackIndex);
-    updateMomentaryEffectsForTrack(trackIndex);
-    renderMomentaryEffectsMatrix();
-  }
-}
-
-function endMomentarySpinGesture(trackIndex) {
-  if (!momentarySpinGestureTrackIndexes.has(trackIndex)) return;
-  momentarySpinGestureTrackIndexes.delete(trackIndex);
-  updateMomentaryEffectsForTrack(trackIndex);
-  renderMomentaryEffectsMatrix();
-}
-
-function updateMomentarySpinDirection(trackIndex, direction, { persist = false } = {}) {
-  if (!state.tracks[trackIndex]) return;
-  const current = getMomentaryTrackSettings(trackIndex);
-  current.speed = normalizeMomentarySpinSettings({ ...current.speed, direction }, current.speed);
-  state.momentaryEffects.settings[trackIndex] = normalizeMomentaryEffectSettings(current, current);
-  const rampSeconds = state.playback?.getMomentarySpeedRampSeconds(trackIndex, true) ?? 0.025;
-  state.playback?.applyMomentaryPitchForTrack(trackIndex, rampSeconds);
-  syncMomentaryEffectSettingsPanel();
-  if (persist) writeStoredSession();
-}
-
-function startMomentarySpinSnap(trackIndex) {
-  const speed = getMomentaryEffectSettings(trackIndex, "speed");
-  const startDirection = clampMomentarySpinDirection(speed.direction, 0);
-  const drag = clampMomentarySpinDrag(speed.drag, 45) / 100;
-  cancelMomentarySpinSnap(trackIndex);
-
-  if (Math.abs(startDirection) < 0.5) {
-    updateMomentarySpinDirection(trackIndex, 0, { persist: true });
-    endMomentarySpinGesture(trackIndex);
-    return;
-  }
-
-  const durationMs = 55 + (drag ** 1.45) * 1280;
-  const startTime = performance.now();
-  const tick = (now) => {
-    const progress = Math.min(1, (now - startTime) / durationMs);
-    const eased = 1 - ((1 - progress) ** 3);
-    const nextDirection = startDirection * (1 - eased);
-    updateMomentarySpinDirection(trackIndex, nextDirection, { persist: false });
-
-    if (progress < 1 && Math.abs(nextDirection) >= 0.35) {
-      const frameId = window.requestAnimationFrame(tick);
-      momentarySpinSnapAnimations.set(trackIndex, frameId);
-      return;
-    }
-
-    momentarySpinSnapAnimations.delete(trackIndex);
-    updateMomentarySpinDirection(trackIndex, 0, { persist: true });
-    endMomentarySpinGesture(trackIndex);
-  };
-
-  const frameId = window.requestAnimationFrame(tick);
-  momentarySpinSnapAnimations.set(trackIndex, frameId);
-}
-
-function releaseAllMomentarySpinGestures() {
-  const trackIndexes = new Set([
-    ...momentarySpinGestureTrackIndexes,
-    ...momentarySpinSnapAnimations.keys(),
-  ]);
-  trackIndexes.forEach((trackIndex) => {
-    cancelMomentarySpinSnap(trackIndex);
-    updateMomentarySpinDirection(trackIndex, 0, { persist: true });
-    endMomentarySpinGesture(trackIndex);
-  });
-}
-
-function createMomentarySpinDirectionSlider(speedSettings) {
-  return createEffectSettingsSlider({
-    id: "momentary-effect-speed-direction",
-    label: "Direction",
-    min: -100,
-    max: 100,
-    step: 1,
-    value: Math.round(clampMomentarySpinDirection(speedSettings.direction, 0)),
-    valueText: formatMomentarySpinDirection(speedSettings.direction, speedSettings.range),
-    inputClass: "bipolar-range momentary-spin-direction-slider",
-    onPointerDown: () => beginMomentarySpinGesture(getSelectedMomentaryEffectSettingsState().trackIndex),
-    onPointerUp: () => startMomentarySpinSnap(getSelectedMomentaryEffectSettingsState().trackIndex),
-    onInput: (input) => {
-      const trackIndex = getSelectedMomentaryEffectSettingsState().trackIndex;
-      beginMomentarySpinGesture(trackIndex);
-      updateMomentarySpinDirection(trackIndex, Number(input.value), { persist: false });
-    },
-    onChange: () => startMomentarySpinSnap(getSelectedMomentaryEffectSettingsState().trackIndex),
-  });
-}
-
-function createMomentarySettingsGroup(title, controls) {
-  const group = document.createElement("section");
-  group.className = "momentary-settings-subgroup";
-  const heading = document.createElement("h4");
-  heading.textContent = title;
-  group.append(heading, ...controls);
-  return group;
-}
-
-function renderMomentaryEffectSettingsControls(effectKey) {
-  const body = ui.momentaryEffectSettingsBody;
-  if (!body) return;
-  body.innerHTML = "";
-  body.dataset.effectKey = effectKey;
-  const selection = getSelectedMomentaryEffectSettingsState();
-
-  if (effectKey === "crackle") {
-    const crackle = getMomentaryEffectSettings(selection.trackIndex, "crackle");
-    const layout = document.createElement("div");
-    layout.className = "momentary-crackle-settings-layout";
-    layout.append(
-      createMomentarySettingsGroup("Crackle", [
-        createEffectSettingsSlider({
-          id: "momentary-effect-crackle-speed",
-          label: "Speed",
-          min: 0.5,
-          max: 40,
-          step: 0.5,
-          value: crackle.speed,
-          valueText: `${crackle.speed.toFixed(crackle.speed >= 10 ? 0 : 1)} Hz`,
-          onInput: (input) => updateMomentaryEffectSettings(getSelectedMomentaryEffectSettingsState().trackIndex, "crackle", { speed: Number(input.value) }),
-        }),
-        createEffectSettingsSlider({
-          id: "momentary-effect-crackle-density",
-          label: "Density",
-          min: 0,
-          max: 100,
-          value: Math.round(crackle.density),
-          valueText: `${Math.round(crackle.density)}%`,
-          onInput: (input) => updateMomentaryEffectSettings(getSelectedMomentaryEffectSettingsState().trackIndex, "crackle", { density: Number(input.value) }),
-        }),
-        createEffectSettingsSlider({
-          id: "momentary-effect-crackle-depth",
-          label: "Depth",
-          min: 0,
-          max: 100,
-          value: Math.round(crackle.depth),
-          valueText: `${Math.round(crackle.depth)}%`,
-          onInput: (input) => updateMomentaryEffectSettings(getSelectedMomentaryEffectSettingsState().trackIndex, "crackle", { depth: Number(input.value) }),
-        }),
-      ]),
-      createMomentarySettingsGroup("Noise", [
-        createEffectSettingsSlider({
-          id: "momentary-effect-crackle-noise",
-          label: "Level",
-          min: 0,
-          max: 400,
-          value: Math.round(crackle.noise),
-          valueText: `${Math.round(crackle.noise)}%`,
-          onInput: (input) => updateMomentaryEffectSettings(getSelectedMomentaryEffectSettingsState().trackIndex, "crackle", { noise: Number(input.value) }),
-        }),
-        createEffectSettingsSlider({
-          id: "momentary-effect-crackle-noise-density",
-          label: "Density",
-          min: 0,
-          max: 100,
-          value: Math.round(crackle.noiseDensity),
-          valueText: `${Math.round(crackle.noiseDensity)}%`,
-          onInput: (input) => updateMomentaryEffectSettings(getSelectedMomentaryEffectSettingsState().trackIndex, "crackle", { noiseDensity: Number(input.value) }),
-        }),
-        createEffectSettingsSlider({
-          id: "momentary-effect-crackle-noise-filter",
-          label: "Filter",
-          min: 1200,
-          max: 16000,
-          step: 100,
-          value: Math.round(crackle.noiseFilter),
-          valueText: formatFilterFrequency(crackle.noiseFilter),
-          onInput: (input) => updateMomentaryEffectSettings(getSelectedMomentaryEffectSettingsState().trackIndex, "crackle", { noiseFilter: Number(input.value) }),
-        }),
-        createEffectSettingsSlider({
-          id: "momentary-effect-crackle-noise-q",
-          label: "Q",
-          min: 0.1,
-          max: 12,
-          step: 0.1,
-          value: crackle.noiseQ,
-          valueText: crackle.noiseQ.toFixed(1),
-          onInput: (input) => updateMomentaryEffectSettings(getSelectedMomentaryEffectSettingsState().trackIndex, "crackle", { noiseQ: Number(input.value) }),
-        }),
-      ]),
-    );
-    body.append(
-      layout,
-    );
-    return;
-  }
-
-  if (effectKey === "stutter") {
-    const stutter = getMomentaryEffectSettings(selection.trackIndex, "stutter");
-    body.append(
-      createEffectSettingsSlider({
-        id: "momentary-effect-stutter-attack",
-        label: "Attack",
-        min: 0,
-        max: 200,
-        value: Math.round(stutter.attack),
-        valueText: `${Math.round(stutter.attack)} ms`,
-        onInput: (input) => updateMomentaryEffectSettings(getSelectedMomentaryEffectSettingsState().trackIndex, "stutter", { attack: Number(input.value) }),
-      }),
-      createEffectSettingsSlider({
-        id: "momentary-effect-stutter-release",
-        label: "Release",
-        min: 0,
-        max: 400,
-        value: Math.round(stutter.release),
-        valueText: `${Math.round(stutter.release)} ms`,
-        onInput: (input) => updateMomentaryEffectSettings(getSelectedMomentaryEffectSettingsState().trackIndex, "stutter", { release: Number(input.value) }),
-      }),
-      createEffectSettingsSlider({
-        id: "momentary-effect-stutter-length",
-        label: "Length",
-        min: 0,
-        max: 100,
-        value: Math.round(stutter.length),
-        valueText: `${Math.round(stutter.length)}%`,
-        onInput: (input) => updateMomentaryEffectSettings(getSelectedMomentaryEffectSettingsState().trackIndex, "stutter", { length: Number(input.value) }),
-      }),
-      createEffectSettingsSlider({
-        id: "momentary-effect-stutter-cycle-speed",
-        label: "Cycle Speed",
-        min: 0.5,
-        max: 40,
-        step: 0.5,
-        value: stutter.cycleSpeed,
-        valueText: `${stutter.cycleSpeed.toFixed(stutter.cycleSpeed >= 10 ? 0 : 1)} Hz`,
-        onInput: (input) => updateMomentaryEffectSettings(getSelectedMomentaryEffectSettingsState().trackIndex, "stutter", { cycleSpeed: Number(input.value) }),
-      }),
-    );
-    return;
-  }
-
-  if (effectKey === "speed") {
-    const speed = getMomentaryEffectSettings(selection.trackIndex, "speed");
-    body.append(
-      createMomentarySpinDirectionSlider(speed),
-      createEffectSettingsSlider({
-        id: "momentary-effect-speed-drag",
-        label: "Drag",
-        min: 0,
-        max: 200,
-        step: 1,
-        value: Math.round(speed.drag),
-        valueText: formatMomentarySpinDrag(speed.drag),
-        onInput: (input) => updateMomentaryEffectSettings(getSelectedMomentaryEffectSettingsState().trackIndex, "speed", { drag: Number(input.value) }),
-      }),
-      createEffectSettingsSlider({
-        id: "momentary-effect-speed-range",
-        label: "Range",
-        min: 0,
-        max: 300,
-        step: 1,
-        value: Math.round(speed.range),
-        valueText: formatMomentarySpinRange(speed.range),
-        onInput: (input) => updateMomentaryEffectSettings(getSelectedMomentaryEffectSettingsState().trackIndex, "speed", { range: Number(input.value) }),
-      }),
-    );
-    return;
-  }
-
-  if (effectKey === "glitch") {
-    const glitch = getMomentaryEffectSettings(selection.trackIndex, "glitch");
-    body.append(
-      createEffectSettingsSlider({
-        id: "momentary-effect-glitch-speed",
-        label: "Speed",
-        min: 0.5,
-        max: 40,
-        step: 0.5,
-        value: glitch.speed,
-        valueText: `${glitch.speed.toFixed(glitch.speed >= 10 ? 0 : 1)} Hz`,
-        onInput: (input) => updateMomentaryEffectSettings(getSelectedMomentaryEffectSettingsState().trackIndex, "glitch", { speed: Number(input.value) }),
-      }),
-      createEffectSettingsSlider({
-        id: "momentary-effect-glitch-pitch",
-        label: "Pitch",
-        min: 0,
-        max: 100,
-        value: Math.round(glitch.pitch),
-        valueText: `${Math.round(glitch.pitch)}%`,
-        onInput: (input) => updateMomentaryEffectSettings(getSelectedMomentaryEffectSettingsState().trackIndex, "glitch", { pitch: Number(input.value) }),
-      }),
-      createEffectSettingsSlider({
-        id: "momentary-effect-glitch-volume",
-        label: "Volume",
-        min: 0,
-        max: 100,
-        value: Math.round(glitch.volume),
-        valueText: `${Math.round(glitch.volume)}%`,
-        onInput: (input) => updateMomentaryEffectSettings(getSelectedMomentaryEffectSettingsState().trackIndex, "glitch", { volume: Number(input.value) }),
-      }),
-      createEffectSettingsSlider({
-        id: "momentary-effect-glitch-filter",
-        label: "Filter",
-        min: 0,
-        max: 100,
-        value: Math.round(glitch.filter),
-        valueText: `${Math.round(glitch.filter)}%`,
-        onInput: (input) => updateMomentaryEffectSettings(getSelectedMomentaryEffectSettingsState().trackIndex, "glitch", { filter: Number(input.value) }),
-      }),
-      createEffectSettingsSlider({
-        id: "momentary-effect-glitch-pan",
-        label: "Pan",
-        min: 0,
-        max: 100,
-        value: Math.round(glitch.pan),
-        valueText: `${Math.round(glitch.pan)}%`,
-        onInput: (input) => updateMomentaryEffectSettings(getSelectedMomentaryEffectSettingsState().trackIndex, "glitch", { pan: Number(input.value) }),
-      }),
-      createEffectSettingsSlider({
-        id: "momentary-effect-glitch-glide",
-        label: "Glide",
-        min: 0,
-        max: 100,
-        value: Math.round(glitch.glide),
-        valueText: `${Math.round(glitch.glide)}%`,
-        onInput: (input) => updateMomentaryEffectSettings(getSelectedMomentaryEffectSettingsState().trackIndex, "glitch", { glide: Number(input.value) }),
-      }),
-    );
-  }
-}
-
-function syncMomentaryEffectSettingsPanel() {
-  if (!ui.momentaryEffectSettingsBody) return;
-  const selection = getSelectedMomentaryEffectSettingsState();
-  const track = state.tracks[selection.trackIndex] ?? getSelectedTrack();
-  const label = MOMENTARY_EFFECT_LABELS[selection.effectKey] ?? selection.effectKey;
-  const keyLabel = MOMENTARY_EFFECT_HOTKEYS[selection.effectKey]?.toUpperCase() ?? "";
-  const armed = isMomentaryEffectArmed(selection.trackIndex, selection.effectKey);
-  const performing = isMomentaryEffectPerforming(selection.trackIndex, selection.effectKey);
-
-  if (ui.momentaryEffectSettingsTitle) {
-    ui.momentaryEffectSettingsTitle.textContent = `${label} Settings`;
-  }
-  if (ui.momentaryEffectSettingsTrack) {
-    ui.momentaryEffectSettingsTrack.textContent = `${track.name} • ${keyLabel} • ${performing ? "Held" : armed ? "Armed" : "Off"}`;
-  }
-
-  if (ui.momentaryEffectSettingsBody.dataset.effectKey !== selection.effectKey) {
-    renderMomentaryEffectSettingsControls(selection.effectKey);
-  }
-
-  const root = ui.momentaryEffectSettingsBody;
-  const settings = getMomentaryEffectSettings(selection.trackIndex, selection.effectKey);
-  if (selection.effectKey === "crackle") {
+  } else if (key === "crackle") {
     [
       ["speed", settings.speed, `${settings.speed.toFixed(settings.speed >= 10 ? 0 : 1)} Hz`],
       ["density", settings.density, `${Math.round(settings.density)}%`],
@@ -4651,20 +4164,22 @@ function syncMomentaryEffectSettingsPanel() {
       ["noise-filter", settings.noiseFilter, formatFilterFrequency(settings.noiseFilter)],
       ["noise-q", settings.noiseQ, settings.noiseQ.toFixed(1)],
     ].forEach(([key, value, text]) => syncSliderValue(root, `#momentary-effect-crackle-${key}`, value, text));
-  } else if (selection.effectKey === "stutter") {
+  } else if (key === "stutter") {
     [
       ["attack", settings.attack, `${Math.round(settings.attack)} ms`],
       ["release", settings.release, `${Math.round(settings.release)} ms`],
       ["length", settings.length, `${Math.round(settings.length)}%`],
       ["cycle-speed", settings.cycleSpeed, `${settings.cycleSpeed.toFixed(settings.cycleSpeed >= 10 ? 0 : 1)} Hz`],
     ].forEach(([key, value, text]) => syncSliderValue(root, `#momentary-effect-stutter-${key}`, value, text));
-  } else if (selection.effectKey === "speed") {
+  } else if (key === "speed") {
+    root.querySelector("#momentary-effect-speed-direction").disabled = !enabled;
+    const direction = spinGestures.get(slot)?.direction ?? 0;
     [
-      ["direction", Math.round(settings.direction), formatMomentarySpinDirection(settings.direction, settings.range)],
+      ["direction", Math.round(direction), formatMomentarySpinDirection(direction, settings.range)],
       ["drag", settings.drag, formatMomentarySpinDrag(settings.drag)],
       ["range", settings.range, formatMomentarySpinRange(settings.range)],
     ].forEach(([key, value, text]) => syncSliderValue(root, `#momentary-effect-speed-${key}`, value, text));
-  } else if (selection.effectKey === "glitch") {
+  } else if (key === "glitch") {
     [
       ["speed", settings.speed, `${settings.speed.toFixed(settings.speed >= 10 ? 0 : 1)} Hz`],
       ["pitch", settings.pitch, `${Math.round(settings.pitch)}%`],
@@ -4676,6 +4191,91 @@ function syncMomentaryEffectSettingsPanel() {
   }
 
   refreshRangeFills(root);
+}
+
+function getSpinRampSeconds(settings, active) {
+  const drag = (settings?.drag ?? 45) / 100;
+  return 0.014 + drag ** 1.45 * (active ? 0.146 : 0.706);
+}
+
+function stopSpinGesture(slot) {
+  const gesture = spinGestures.get(slot);
+  if (!gesture) return;
+  if (gesture.frameId !== null) window.cancelAnimationFrame(gesture.frameId);
+  spinGestures.delete(slot);
+  state.playback?.applyEffectPitchForTrack(gesture.trackIndex, getSpinRampSeconds(slot.settings, false));
+  if (getSelectedEffectSlot() === slot) syncPatternEffectSettingsPanel();
+}
+
+function changeSpinDirection(slot, trackIndex, direction) {
+  let gesture = spinGestures.get(slot);
+  if (!gesture) {
+    gesture = { trackIndex, direction, frameId: null };
+    spinGestures.set(slot, gesture);
+  }
+  gesture.direction = direction;
+  state.playback?.applyEffectPitchForTrack(trackIndex, getSpinRampSeconds(slot.settings, true));
+  syncPatternEffectSettingsPanel();
+}
+
+function startSpinSnap(slot) {
+  const gesture = spinGestures.get(slot);
+  if (!gesture) return;
+  if (gesture.frameId !== null) window.cancelAnimationFrame(gesture.frameId);
+  const startDirection = gesture.direction;
+  const durationMs = 55 + (slot.settings.drag / 100) ** 1.45 * 1280;
+  const startTime = performance.now();
+  const tick = (now) => {
+    const progress = Math.min(1, (now - startTime) / durationMs);
+    const direction = startDirection * (1 - progress) ** 3;
+    if (Math.abs(direction) < 0.35) {
+      stopSpinGesture(slot);
+      return;
+    }
+    gesture.direction = direction;
+    state.playback?.applyEffectPitchForTrack(gesture.trackIndex, getSpinRampSeconds(slot.settings, true));
+    if (getSelectedEffectSlot() === slot) syncPatternEffectSettingsPanel();
+    gesture.frameId = window.requestAnimationFrame(tick);
+  };
+  gesture.frameId = window.requestAnimationFrame(tick);
+}
+
+function createMomentarySpinDirectionSlider(settings) {
+  const field = createEffectSettingsSlider({
+    id: "momentary-effect-speed-direction",
+    label: "Direction",
+    min: -100,
+    max: 100,
+    step: 1,
+    value: 0,
+    valueText: formatMomentarySpinDirection(0, settings.range),
+    inputClass: "bipolar-range momentary-spin-direction-slider",
+    onPointerDown: (input, event) => {
+      input.setPointerCapture(event.pointerId);
+      const gesture = spinGestures.get(getSelectedEffectSlot());
+      if (gesture?.frameId != null) {
+        window.cancelAnimationFrame(gesture.frameId);
+        gesture.frameId = null;
+      }
+    },
+    onPointerUp: () => startSpinSnap(getSelectedEffectSlot()),
+    onInput: (input) => {
+      const slot = getSelectedEffectSlot();
+      const { trackIndex } = state.selectedEffectSlot;
+      changeSpinDirection(slot, trackIndex, Number(input.value));
+    },
+    onChange: () => startSpinSnap(getSelectedEffectSlot()),
+  });
+  return field;
+}
+
+function createMomentarySettingsGroup(title, controls) {
+  const group = document.createElement("section");
+  group.className = "momentary-settings-subgroup";
+  const heading = document.createElement("h4");
+  heading.textContent = title;
+  group.append(heading, ...controls);
+  return group;
 }
 
 function syncSliderValue(root, selector, value, text) {
@@ -4861,15 +4461,6 @@ function isComposerRunning() {
   return state.composer.enabled && isTransportRunning();
 }
 
-function syncComposerTrackBuses() {
-  if (!state.playback) return;
-  state.tracks.forEach((track, trackIndex) => {
-    const playbackPattern = getTrackPlaybackPattern(track);
-    if (!playbackPattern) return;
-    state.playback.updateTrackBus(trackIndex, track, playbackPattern);
-  });
-}
-
 function initializeComposerPlayback({ resetSlotIndex = true } = {}) {
   if (resetSlotIndex) {
     state.composer.currentSlotIndex = 0;
@@ -4884,6 +4475,7 @@ function initializeComposerPlayback({ resetSlotIndex = true } = {}) {
     state.composer.currentSlotRepeat = 0;
     state.composer.currentSlotLengthSteps = BASE_GRID_STEPS_PER_BAR * DEFAULT_PATTERN_BAR_COUNT;
     syncAllTrackBuses();
+    renderEffectsMatrix();
     renderComposerGrid();
     return;
   }
@@ -4892,7 +4484,8 @@ function initializeComposerPlayback({ resetSlotIndex = true } = {}) {
   }
   state.composer.currentSlotLengthSteps = getComposerSlotLengthSteps(state.composer.currentSlotIndex);
   resetTrackPlaybackState();
-  syncComposerTrackBuses();
+  syncAllTrackBuses();
+  renderEffectsMatrix();
   renderComposerGrid();
 }
 
@@ -4908,7 +4501,7 @@ function advanceComposerSlot() {
     state.composer.currentSlotStep = 0;
     state.composer.currentSlotLengthSteps = getComposerSlotLengthSteps(state.composer.currentSlotIndex);
     resetTrackPlaybackState();
-    syncComposerTrackBuses();
+    syncAllTrackBuses();
     renderComposerGrid();
     renderPattern(state.currentTransportStep);
     syncUi();
@@ -4930,6 +4523,7 @@ function advanceComposerSlot() {
     state.composer.currentSlotLengthSteps = BASE_GRID_STEPS_PER_BAR * DEFAULT_PATTERN_BAR_COUNT;
     resetTrackPlaybackState();
     syncAllTrackBuses();
+    renderEffectsMatrix();
     renderComposerGrid();
     syncUi();
     writeStoredSession();
@@ -4947,6 +4541,7 @@ function advanceComposerSlot() {
       state.composer.currentSlotLengthSteps = BASE_GRID_STEPS_PER_BAR * DEFAULT_PATTERN_BAR_COUNT;
       resetTrackPlaybackState();
       syncAllTrackBuses();
+      renderEffectsMatrix();
       renderComposerGrid();
       syncUi();
       writeStoredSession();
@@ -4960,7 +4555,7 @@ function advanceComposerSlot() {
   state.composer.currentSlotStep = 0;
   state.composer.currentSlotLengthSteps = getComposerSlotLengthSteps(state.composer.currentSlotIndex);
   resetTrackPlaybackState();
-  syncComposerTrackBuses();
+  syncAllTrackBuses();
   renderEffectsMatrix();
   renderComposerGrid();
   renderPattern(state.currentTransportStep);
@@ -5125,48 +4720,11 @@ function syncTrackPlaybackStateForPatternSwitch(trackIndex, previousPattern = nu
   state.trackPlaybackState[trackIndex] = playbackState;
 }
 
-function getCurrentTransportScheduleBaseStep() {
-  if (state.composer.enabled) {
-    return Math.max(0, Number(state.composer.currentSlotStep) || 0);
-  }
-  if (state.transport && Number.isFinite(Number(state.transport.currentStep))) {
-    return Math.max(0, Number(state.transport.currentStep));
-  }
-  return Math.max(0, Number(state.currentTransportStep) || 0);
-}
-
-function syncTrackPlaybackStateToTransport(trackIndex) {
-  const track = state.tracks[trackIndex];
-  if (!track) return;
-  const pattern = getTrackPlaybackPattern(track) ?? getTrackPattern(track);
-  const visibleCellCount = getTrackVisibleCellCount(track, pattern);
-  const baseStep = getCurrentTransportScheduleBaseStep();
-  const slot = Math.max(0, Math.min(visibleCellCount - 1, getTrackScheduleSlot(track, baseStep, pattern)));
-  const playbackState = state.trackPlaybackState[trackIndex] ?? createTrackPlaybackState(track, pattern);
-  playbackState.patternIndex = slot;
-  playbackState.lastPatternIndex = slot;
-  playbackState.lastStepProbabilityResult = null;
-  playbackState.lastTriggeredPatternIndex = -1;
-  playbackState.lastTriggeredPitchMidi = null;
-  playbackState.lastScheduledSlot = -1;
-  playbackState.lastHeldPitchMidi = null;
-  playbackState.lastLoopingPitchMidi = null;
-  playbackState.nextLoopingTriggerTime = -1;
-  if (pattern.playbackMode === "reverse") {
-    playbackState.patternDirection = -1;
-  } else if (pattern.playbackMode === "ping-pong") {
-    playbackState.patternDirection = slot >= visibleCellCount - 1 ? -1 : 1;
-  } else {
-    playbackState.patternDirection = 1;
-  }
-  state.trackPlaybackState[trackIndex] = playbackState;
-}
-
 function normalizeTrack(index, source = {}) {
   const fallback = createTrack(index + 1);
   const resolvedVoiceIndex = Number.isFinite(Number(source.voiceIndex)) ? Number(source.voiceIndex) : fallback.voiceIndex;
   const activePatternIndex = Number.isFinite(Number(source.activePatternIndex))
-    ? Math.max(0, Math.min(TRACK_PATTERN_COUNT - 1, Number(source.activePatternIndex)))
+    ? Math.max(0, Math.min(TRACK_PATTERN_COUNT - 1, Math.trunc(Number(source.activePatternIndex))))
     : 0;
   const legacyEffects = {
     effects: {
@@ -5412,15 +4970,6 @@ function createSessionSnapshot() {
     patternSwitcher: {
       switchMode: state.patternSwitcher.switchMode,
     },
-    momentaryEffects: {
-      armed: state.momentaryEffects.armed.map((row) => ({ ...row })),
-      settings: state.momentaryEffects.settings.map((settings) => ({
-        crackle: { ...settings.crackle },
-        stutter: { ...settings.stutter },
-        speed: { ...settings.speed },
-        glitch: { ...settings.glitch },
-      })),
-    },
     sample: {
       regionStart: state.sample.regionStart,
       regionEnd: state.sample.regionEnd,
@@ -5445,12 +4994,7 @@ function createSessionSnapshot() {
         stepCount: pattern.stepCount,
         playbackMode: pattern.playbackMode,
         stepProbability: pattern.stepProbability,
-        effects: {
-          filter: { ...pattern.effects.filter },
-          delay: { ...pattern.effects.delay },
-          drift: { ...pattern.effects.drift },
-          swell: { ...pattern.effects.swell },
-        },
+        effects: pattern.effects.map((slot) => slot && { ...slot, settings: { ...slot.settings } }),
         envelope: { ...pattern.envelope },
         stepFill: { ...pattern.stepFill },
         pitchFill: { ...pattern.pitchFill },
@@ -5496,13 +5040,15 @@ function applyStoredSession(snapshot = readStoredSession()) {
   state.selectedVoiceIndex = Number.isFinite(stored.selectedVoiceIndex)
     ? Math.max(0, Math.min(TRACK_COUNT - 1, stored.selectedVoiceIndex))
     : 0;
-  state.workspaceTab = ["voices", "session", "patterns", "track-effects", "pattern-switcher", "momentary-effects", "composer"].includes(stored.workspaceTab)
+  state.workspaceTab = ["voices", "session", "patterns", "track-effects", "pattern-switcher", "composer"].includes(stored.workspaceTab)
     ? stored.workspaceTab
-    : state.workspaceTab;
+    : stored.workspaceTab === "momentary-effects" ? "track-effects" : state.workspaceTab;
   state.mixVolume = Number.isFinite(stored.mixVolume) ? Math.max(0, Math.min(1, stored.mixVolume)) : state.mixVolume;
   state.composer = normalizeComposerState(stored.composer);
   state.patternSwitcher = createDefaultPatternSwitcherState(stored.patternSwitcher);
-  state.momentaryEffects = normalizeMomentaryEffectsState(stored.momentaryEffects);
+  spinGestures.forEach((_, slot) => stopSpinGesture(slot));
+  state.selectedEffectSlot = null;
+  closeEffectLibrary();
   const legacySampleRegion = stored.sample
     ? {
       start: Number.isFinite(stored.sample.regionStart) ? stored.sample.regionStart : 0,
@@ -6159,27 +5705,22 @@ function isMidiNoteInTrackScale(track, midiNote) {
   return scale.intervals.includes(relativePitchClass);
 }
 
-function getTrackModulationValues(track, timeSeconds = 0, trackIndex = -1) {
-  const playbackPattern = getTrackBusPattern(track);
-  const drift = playbackPattern?.effects?.drift ?? getTrackDrift(track);
-  const swell = playbackPattern?.effects?.swell ?? getTrackSwell(track);
-  const panLfo = state.playback?.trackBuses?.[trackIndex];
-  const driftPhaseRadians = panLfo
-    ? panLfo.panLfoPhase + (2 * Math.PI * panLfo.panLfoFrequency * Math.max(0, timeSeconds - panLfo.panLfoPhaseTime))
-    : (timeSeconds / clampLfoRateSeconds(drift.rate, 1.5)) * Math.PI * 2;
-  const driftPhase = drift.enabled ? Math.sin(driftPhaseRadians) : null;
-  const swellPhase = swell.enabled ? Math.sin((timeSeconds / clampLfoRateSeconds(swell.rate, 1.8)) * Math.PI * 2) : null;
-  const driftAmount = clampModulationAmount(drift.amount, 35) / 100;
-  const swellAmount = clampModulationAmount(swell.amount, 18) / 100;
+function getEffectLfoPhase(stage, time) {
+  return stage.phase + 2 * Math.PI * stage.frequency * Math.max(0, time - stage.phaseTime);
+}
 
-  return {
-    pan: drift.enabled
-      ? clampPan(track.pan + driftPhase * driftAmount)
-      : clampPan(track.pan),
-    volume: swell.enabled
-      ? Math.max(0, Math.min(1, track.volume + swellPhase * swellAmount))
-      : Math.max(0, Math.min(1, track.volume)),
-  };
+function getTrackModulationValues(track, timeSeconds, trackIndex) {
+  const stages = state.playback?.trackBuses[trackIndex]?.effectStages ?? [];
+  let pan = track.pan;
+  let volume = track.volume;
+  stages.forEach((stage) => {
+    const key = stage?.slot.key;
+    if (key !== "drift" && key !== "swell") return;
+    const modulation = stage.slot.settings.amount / 100 * Math.sin(getEffectLfoPhase(stage, timeSeconds));
+    if (key === "drift") pan += modulation;
+    else volume *= 1 + modulation;
+  });
+  return { pan: clampPan(pan), volume: clampNumber(volume, 0, 1, track.volume) };
 }
 
 function paintMixerModulation() {
@@ -6975,6 +6516,7 @@ function formatFilterQ(value) {
 }
 
 function syncWorkspaceTabs() {
+  if (state.workspaceTab !== "track-effects") closeEffectLibrary();
   ui.workspaceTabs.forEach((button) => {
     const isActive = button.dataset.workspaceTab === state.workspaceTab;
     button.classList.toggle("active", isActive);
@@ -7285,108 +6827,6 @@ function applyTrackColor(element, color) {
   element.style.setProperty("--track-color-strong", hexToRgba(color, 0.38));
 }
 
-function getTrackFilter(trackOrIndex) {
-  return getTrackEffectContainer(trackOrIndex).filter ?? createDefaultFilterSettings();
-}
-
-function getTrackDelay(trackOrIndex) {
-  return getTrackEffectContainer(trackOrIndex).delay ?? createDefaultDelaySettings();
-}
-
-function getTrackDrift(trackOrIndex) {
-  return getTrackEffectContainer(trackOrIndex).drift ?? createDefaultDriftSettings();
-}
-
-function getTrackSwell(trackOrIndex) {
-  return getTrackEffectContainer(trackOrIndex).swell ?? createDefaultSwellSettings();
-}
-
-function formatLfoRate(seconds) {
-  const safeValue = clampLfoRateSeconds(seconds, 1.5);
-  return `${safeValue.toFixed(safeValue >= 10 ? 1 : safeValue >= 1 ? 2 : 3)} s`;
-}
-
-function syncFilterOverlay() {
-  if (!ui.filterOverlay) return;
-  const isOpen = state.filterOverlay.open;
-  ui.filterOverlay.classList.toggle("is-hidden", !isOpen);
-  ui.filterOverlay.setAttribute("aria-hidden", String(!isOpen));
-  if (!isOpen) return;
-
-  const track = state.tracks[state.filterOverlay.trackIndex] ?? getSelectedTrack();
-  const filter = getTrackFilter(track);
-  if (ui.filterOverlayTrack) {
-    ui.filterOverlayTrack.textContent = `${track.name} • Filter ${filter.enabled ? "enabled" : "disabled"}`;
-  }
-  ui.filterFrequency.value = String(Math.round(filter.frequency));
-  ui.filterFrequencyValue.textContent = formatFilterFrequency(filter.frequency);
-  ui.filterQ.value = String(filter.q);
-  ui.filterQValue.textContent = formatFilterQ(filter.q);
-  ui.filterTypeRadios.forEach((radio) => {
-    radio.checked = radio.value === filter.type;
-  });
-}
-
-function syncDelayOverlay() {
-  if (!ui.delayOverlay) return;
-  const isOpen = state.delayOverlay.open;
-  ui.delayOverlay.classList.toggle("is-hidden", !isOpen);
-  ui.delayOverlay.setAttribute("aria-hidden", String(!isOpen));
-  if (!isOpen) return;
-
-  const track = state.tracks[state.delayOverlay.trackIndex] ?? getSelectedTrack();
-  const delay = getTrackDelay(track);
-  if (ui.delayOverlayTrack) {
-    ui.delayOverlayTrack.textContent = `${track.name} • Delay ${delay.enabled ? "enabled" : "disabled"}`;
-  }
-  ui.delayTime.value = String(delay.time);
-  ui.delayTimeValue.textContent = formatDelayTime(delay.time);
-  ui.delayRepeats.value = String(delay.repeats);
-  ui.delayRepeatsValue.textContent = String(delay.repeats);
-  ui.delayDecay.value = String(delay.decay);
-  ui.delayDecayValue.textContent = formatDelayDecay(delay.decay);
-  ui.delayEchoLevel.value = String(delay.echoLevel);
-  ui.delayEchoLevelValue.textContent = `${delayEchoGain(delay.echoLevel).toFixed(2)}×`;
-  ui.delayTone.value = String(delay.tone);
-  ui.delayToneValue.textContent = formatDelayTone(delay.tone);
-  ui.delayMix.value = String(delay.mix);
-  ui.delayMixValue.textContent = formatPercent(delay.mix);
-}
-
-function syncDriftOverlay() {
-  if (!ui.driftOverlay) return;
-  const isOpen = state.driftOverlay.open;
-  ui.driftOverlay.classList.toggle("is-hidden", !isOpen);
-  ui.driftOverlay.setAttribute("aria-hidden", String(!isOpen));
-  if (!isOpen) return;
-
-  const track = state.tracks[state.driftOverlay.trackIndex] ?? getSelectedTrack();
-  const drift = getTrackDrift(track);
-  if (ui.driftOverlayTrack) {
-    ui.driftOverlayTrack.textContent = `${track.name} • Drift ${drift.enabled ? "enabled" : "disabled"}`;
-  }
-  ui.driftRate.value = String(drift.rate);
-  ui.driftAmount.value = String(Math.round(drift.amount));
-  ui.driftAmountValue.textContent = `${Math.round(drift.amount)}%`;
-}
-
-function syncSwellOverlay() {
-  if (!ui.swellOverlay) return;
-  const isOpen = state.swellOverlay.open;
-  ui.swellOverlay.classList.toggle("is-hidden", !isOpen);
-  ui.swellOverlay.setAttribute("aria-hidden", String(!isOpen));
-  if (!isOpen) return;
-
-  const track = state.tracks[state.swellOverlay.trackIndex] ?? getSelectedTrack();
-  const swell = getTrackSwell(track);
-  if (ui.swellOverlayTrack) {
-    ui.swellOverlayTrack.textContent = `${track.name} • Swell ${swell.enabled ? "enabled" : "disabled"}`;
-  }
-  ui.swellRate.value = String(swell.rate);
-  ui.swellAmount.value = String(Math.round(swell.amount));
-  ui.swellAmountValue.textContent = `${Math.round(swell.amount)}%`;
-}
-
 function syncSampleBrowserOverlay() {
   if (!ui.sampleBrowserOverlay) return;
   ui.sampleBrowserOverlay.classList.toggle("is-hidden", !state.sampleBrowserOpen);
@@ -7582,10 +7022,6 @@ function syncVoiceNameOverlay() {
 function openTrackSettingsOverlay(trackIndex) {
   state.selectedTrackIndex = trackIndex;
   state.workspaceTab = "patterns";
-  state.filterOverlay.open = false;
-  state.delayOverlay.open = false;
-  state.driftOverlay.open = false;
-  state.swellOverlay.open = false;
   syncUi();
   syncWorkspaceTabs();
   renderTrackSelector();
@@ -7603,10 +7039,6 @@ function closeTrackSettingsOverlay() {
 
 function openAddPatternOverlay(trackIndex, patternIndex) {
   state.selectedTrackIndex = trackIndex;
-  state.filterOverlay.open = false;
-  state.delayOverlay.open = false;
-  state.driftOverlay.open = false;
-  state.swellOverlay.open = false;
   state.trackSettingsOverlay.open = false;
   state.addPatternOverlay = {
     open: true,
@@ -7668,7 +7100,6 @@ function submitVoiceNameOverlay() {
 }
 
 function createDefaultPatternForTrack(trackIndex, patternIndex) {
-  const track = state.tracks[trackIndex];
   return createTrackPattern(patternIndex + 1, trackIndex);
 }
 
@@ -8104,106 +7535,6 @@ function updateOverviewRegionFromPointer(clientX) {
   syncUi();
   drawWaveform();
   writeStoredSession();
-}
-
-function openFilterOverlay(trackIndex) {
-  state.selectedTrackIndex = trackIndex;
-  state.trackSettingsOverlay.open = false;
-  state.delayOverlay.open = false;
-  state.driftOverlay.open = false;
-  state.swellOverlay.open = false;
-  state.filterOverlay = {
-    open: true,
-    trackIndex,
-    effectKey: "filter",
-  };
-  syncUi();
-  renderTrackSelector();
-  renderEffectsMatrix();
-  renderMixer();
-  renderPattern();
-  drawWaveform();
-  writeStoredSession();
-}
-
-function closeFilterOverlay() {
-  state.filterOverlay.open = false;
-  syncFilterOverlay();
-}
-
-function openDelayOverlay(trackIndex) {
-  state.selectedTrackIndex = trackIndex;
-  state.trackSettingsOverlay.open = false;
-  state.filterOverlay.open = false;
-  state.driftOverlay.open = false;
-  state.swellOverlay.open = false;
-  state.delayOverlay = {
-    open: true,
-    trackIndex,
-    effectKey: "delay",
-  };
-  syncUi();
-  renderTrackSelector();
-  renderEffectsMatrix();
-  renderMixer();
-  renderPattern();
-  drawWaveform();
-  writeStoredSession();
-}
-
-function closeDelayOverlay() {
-  state.delayOverlay.open = false;
-  syncDelayOverlay();
-}
-
-function openDriftOverlay(trackIndex) {
-  state.selectedTrackIndex = trackIndex;
-  state.trackSettingsOverlay.open = false;
-  state.filterOverlay.open = false;
-  state.delayOverlay.open = false;
-  state.swellOverlay.open = false;
-  state.driftOverlay = {
-    open: true,
-    trackIndex,
-    effectKey: "drift",
-  };
-  syncUi();
-  renderTrackSelector();
-  renderEffectsMatrix();
-  renderMixer();
-  renderPattern();
-  drawWaveform();
-  writeStoredSession();
-}
-
-function closeDriftOverlay() {
-  state.driftOverlay.open = false;
-  syncDriftOverlay();
-}
-
-function openSwellOverlay(trackIndex) {
-  state.selectedTrackIndex = trackIndex;
-  state.trackSettingsOverlay.open = false;
-  state.filterOverlay.open = false;
-  state.delayOverlay.open = false;
-  state.driftOverlay.open = false;
-  state.swellOverlay = {
-    open: true,
-    trackIndex,
-    effectKey: "swell",
-  };
-  syncUi();
-  renderTrackSelector();
-  renderEffectsMatrix();
-  renderMixer();
-  renderPattern();
-  drawWaveform();
-  writeStoredSession();
-}
-
-function closeSwellOverlay() {
-  state.swellOverlay.open = false;
-  syncSwellOverlay();
 }
 
 function setTrackIndicator(trackIndex, start, end, durationMs = 180) {
@@ -9115,129 +8446,191 @@ function renderMixer() {
   ensureMixerPeakMeterAnimation();
 }
 
-function renderEffectsMatrix() {
-  if (!ui.effectsMatrix) return;
-  ui.effectsMatrix.innerHTML = "";
+function getEffectSlotAddress(chip) {
+  const { trackIndex, patternIndex, slotIndex } = chip.dataset;
+  return { trackIndex: Number(trackIndex), patternIndex: Number(patternIndex), slotIndex: Number(slotIndex) };
+}
 
-  const headerRow = document.createElement("div");
-  headerRow.className = "effects-matrix-row effects-matrix-header";
-  EFFECT_KEYS.forEach((effectKey) => {
-    const headerCell = document.createElement("div");
-    headerCell.className = "effects-axis-label effects-track-head";
-    headerCell.textContent = EFFECT_LABELS[effectKey] ?? effectKey;
-    headerRow.append(headerCell);
+function buildEffectsMatrix() {
+  const header = ui.effectsMatrix.createTHead().insertRow();
+  const corner = document.createElement("th");
+  corner.textContent = "Slot";
+  corner.scope = "col";
+  header.append(corner);
+
+  const body = ui.effectsMatrix.createTBody();
+  const rows = Array.from({ length: EFFECT_SLOT_COUNT }, (_, index) => {
+    const row = body.insertRow();
+    const label = document.createElement("th");
+    label.scope = "row";
+    label.textContent = String(index + 1);
+    row.append(label);
+    return row;
   });
-  ui.effectsMatrix.append(headerRow);
 
-  const selectedEffectSettings = getSelectedEffectSettingsState();
-  state.tracks.forEach((track, trackIndex) => {
-    const activePattern = getTrackPattern(track);
-    const row = document.createElement("div");
-    row.className = "effects-matrix-row effects-row";
+  state.tracks.forEach((_, trackIndex) => {
+    const label = document.createElement("th");
+    label.scope = "col";
+    label.dataset.trackIndex = String(trackIndex);
+    header.append(label);
 
-    const labelCell = document.createElement("div");
-    labelCell.className = `effects-axis-label effects-row-label${trackIndex === state.selectedTrackIndex ? " active" : ""}`;
-    labelCell.textContent = `T${track.id}:P${track.activePatternIndex + 1}`;
-    applyTrackColor(labelCell, track.color);
-    row.append(labelCell);
-
-    EFFECT_KEYS.forEach((effectKey) => {
-      const effect = getTrackEffectContainer(track)[effectKey];
-      const button = document.createElement("button");
-      const isSelectedEffect = selectedEffectSettings.trackIndex === trackIndex && selectedEffectSettings.effectKey === effectKey;
-      button.className = `effects-cell effects-toggle${effect.enabled ? " active" : ""}${trackIndex === state.selectedTrackIndex ? " selected" : ""}${isSelectedEffect ? " settings-selected" : ""}`;
-      applyTrackColor(button, track.color);
-      button.textContent = effect.enabled
-        ? (
-          effectKey === "filter"
-            ? formatFilterTypeLabel(effect.type)
-            : effectKey === "delay"
-              ? formatDelayTime(effect.time)
-              : effectKey === "drift" || effectKey === "swell"
-                ? formatLfoRate(effect.rate)
-                : "On"
-        )
-        : "Off";
-      button.title = `${track.name} Pattern ${track.activePatternIndex + 1} ${effectKey} ${effect.enabled ? "enabled" : "disabled"}`;
-
-      button.addEventListener("click", () => {
-        state.selectedTrackIndex = trackIndex;
-        state.selectedEffectSettings = { trackIndex, effectKey };
-        const activePattern = getTrackPattern(track);
-        activePattern.effects[effectKey].enabled = !activePattern.effects[effectKey].enabled;
-        state.playback?.updateTrackBus(trackIndex, track);
-        syncUi();
-        renderEffectsMatrix();
-        writeStoredSession();
+    rows.forEach((row, slotIndex) => {
+      const chip = document.createElement("button");
+      chip.className = "effects-cell effects-toggle effect-slot-chip";
+      chip.type = "button";
+      chip.dataset.trackIndex = String(trackIndex);
+      chip.dataset.slotIndex = String(slotIndex);
+      chip.setAttribute("aria-controls", "effect-library");
+      chip.setAttribute("aria-haspopup", "menu");
+      chip.setAttribute("aria-expanded", "false");
+      chip.addEventListener("click", () => {
+        const address = getEffectSlotAddress(chip);
+        const slot = getEffectSlot(address);
+        if (slot) {
+          closeEffectLibrary();
+          changeEffectSlot(address, () => {
+            slot.enabled = !slot.enabled;
+            if (!slot.enabled) stopSpinGesture(slot);
+          });
+        } else {
+          openEffectLibrary(chip);
+        }
       });
-      row.append(button);
+      chip.addEventListener("contextmenu", (event) => {
+        event.preventDefault();
+        openEffectLibrary(chip);
+      });
+      chip.addEventListener("keydown", (event) => {
+        if (event.code === "Space") event.stopPropagation();
+        if (event.key !== "ArrowDown" && event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
+        event.preventDefault();
+        openEffectLibrary(chip);
+      });
+      row.insertCell().append(chip);
     });
-
-    ui.effectsMatrix.append(row);
   });
 }
 
-function renderMomentaryEffectsMatrix() {
-  if (!ui.momentaryEffectsMatrix) return;
-  ui.momentaryEffectsMatrix.innerHTML = "";
+function renderEffectsMatrix() {
+  if (!ui.effectsMatrix.tHead) buildEffectsMatrix();
+  const patternIndexes = state.tracks.map((track) => track.patterns.indexOf(getTrackBusPattern(track)));
+  const selected = state.selectedEffectSlot;
+  if (selected && selected.patternIndex !== patternIndexes[selected.trackIndex]) {
+    closeEffectLibrary({ restoreFocus: true });
+    state.selectedEffectSlot = null;
+    stopSpinGesture(getEffectSlot(selected));
+    syncPatternEffectSettingsPanel();
+  }
 
-  const headerRow = document.createElement("div");
-  headerRow.className = "effects-matrix-row effects-matrix-header";
-  MOMENTARY_EFFECT_KEYS.forEach((effectKey) => {
-    const headerCell = document.createElement("div");
-    headerCell.className = "effects-axis-label effects-track-head momentary-key-label";
-    const label = document.createElement("span");
-    label.textContent = MOMENTARY_EFFECT_LABELS[effectKey] ?? effectKey;
-    const badge = document.createElement("span");
-    badge.className = "momentary-key-badge";
-    badge.textContent = MOMENTARY_EFFECT_HOTKEYS[effectKey].toUpperCase();
-    headerCell.append(label, badge);
-    headerRow.append(headerCell);
+  ui.effectsMatrix.querySelectorAll("thead [data-track-index]").forEach((header) => {
+    const trackIndex = Number(header.dataset.trackIndex);
+    const track = state.tracks[trackIndex];
+    const patternNumber = patternIndexes[trackIndex] + 1;
+    header.textContent = `T${track.id}:P${patternNumber}`;
+    header.title = `${track.name} • Pattern ${patternNumber}`;
+    applyTrackColor(header, track.color);
   });
-  ui.momentaryEffectsMatrix.append(headerRow);
 
-  const selected = getSelectedMomentaryEffectSettingsState();
-  state.tracks.forEach((track, trackIndex) => {
-    const row = document.createElement("div");
-    row.className = "effects-matrix-row effects-row";
+  ui.effectsMatrix.querySelectorAll(".effect-slot-chip").forEach((chip) => {
+    const trackIndex = Number(chip.dataset.trackIndex);
+    const track = state.tracks[trackIndex];
+    chip.dataset.patternIndex = String(patternIndexes[trackIndex]);
+    const address = getEffectSlotAddress(chip);
+    const { patternIndex, slotIndex } = address;
+    const slot = getEffectSlot(address);
+    const selection = state.selectedEffectSlot;
+    const isSelected = selection?.trackIndex === trackIndex && selection.patternIndex === patternIndex && selection.slotIndex === slotIndex;
+    const label = slot ? EFFECT_LABELS[slot.key] : "+";
+    const context = `T${track.id}:P${patternIndex + 1} slot ${slotIndex + 1}`;
+    if (chip.textContent !== label) chip.textContent = label;
+    chip.classList.toggle("active", Boolean(slot?.enabled));
+    chip.classList.toggle("empty", !slot);
+    chip.classList.toggle("settings-selected", isSelected);
+    applyTrackColor(chip, track.color);
+    if (slot) chip.setAttribute("aria-pressed", String(slot.enabled));
+    else chip.removeAttribute("aria-pressed");
+    chip.setAttribute("aria-label", `${context}: ${slot ? label : "Add effect"}`);
+    chip.title = slot ? `${context} • ${label} • ${slot.enabled ? "On" : "Off"} • Right-click to change` : `${context} • Add effect`;
+  });
+}
 
-    const labelCell = document.createElement("div");
-    labelCell.className = `effects-axis-label effects-row-label${trackIndex === state.selectedTrackIndex ? " active" : ""}`;
-    labelCell.textContent = `T${track.id}`;
-    applyTrackColor(labelCell, track.color);
-    row.append(labelCell);
+function closeEffectLibrary({ restoreFocus = false } = {}) {
+  if (!effectLibraryAnchor) return;
+  const anchor = effectLibraryAnchor;
+  effectLibraryAnchor = null;
+  ui.effectLibrary.hidden = true;
+  anchor.setAttribute("aria-expanded", "false");
+  if (restoreFocus) anchor.focus({ preventScroll: true });
+}
 
-    MOMENTARY_EFFECT_KEYS.forEach((effectKey) => {
-      const armed = isMomentaryEffectArmed(trackIndex, effectKey);
-      const performing = isMomentaryEffectPerforming(trackIndex, effectKey);
-      const isSelectedEffect = selected.trackIndex === trackIndex && selected.effectKey === effectKey;
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = `effects-cell effects-toggle${armed ? " active" : ""}${performing ? " performing" : ""}${trackIndex === state.selectedTrackIndex ? " selected" : ""}${isSelectedEffect ? " settings-selected" : ""}`;
-      applyTrackColor(button, track.color);
-      button.innerHTML = `<span>${performing ? "Held" : armed ? "Armed" : "Off"}</span><span class="momentary-effect-secondary">${MOMENTARY_EFFECT_HOTKEYS[effectKey].toUpperCase()}</span>`;
-      button.title = `${track.name} ${MOMENTARY_EFFECT_LABELS[effectKey]} ${armed ? "armed" : "off"}; hold ${MOMENTARY_EFFECT_HOTKEYS[effectKey].toUpperCase()} to perform.`;
-      button.addEventListener("click", () => {
-        state.selectedTrackIndex = trackIndex;
-        state.selectedMomentaryEffectSettings = { trackIndex, effectKey };
-        state.momentaryEffects.armed[trackIndex][effectKey] = !state.momentaryEffects.armed[trackIndex][effectKey];
-        updateMomentaryEffectsForTrack(trackIndex);
-        syncUi();
-        renderMomentaryEffectsMatrix();
-        writeStoredSession();
+function openEffectLibrary(chip) {
+  closeEffectLibrary();
+  const address = getEffectSlotAddress(chip);
+  const track = state.tracks[address.trackIndex];
+  if (getTrackBusPattern(track) !== track.patterns[address.patternIndex]) {
+    renderEffectsMatrix();
+    return;
+  }
+  const slot = getEffectSlot(address);
+  state.selectedEffectSlot = address;
+  syncPatternEffectSettingsPanel();
+  renderEffectsMatrix();
+  const choices = Object.entries(EFFECT_LABELS);
+  if (slot) choices.push(["", "Remove effect"]);
+  const menu = ui.effectLibrary;
+  menu.replaceChildren(...choices.map(([key, label]) => {
+    const option = document.createElement("button");
+    option.type = "button";
+    option.setAttribute("role", "menuitem");
+    option.tabIndex = -1;
+    option.textContent = label;
+    option.classList.toggle("current", slot?.key === key);
+    option.addEventListener("click", () => {
+      closeEffectLibrary({ restoreFocus: true });
+      changeEffectSlot(address, (effects) => {
+        if (key === slot?.key) return;
+        if (slot) stopSpinGesture(slot);
+        effects[address.slotIndex] = key ? {
+          key,
+          enabled: slot?.enabled ?? true,
+          settings: normalizeEffectSettings(key),
+        } : null;
       });
-      row.append(button);
     });
+    return option;
+  }));
 
-    ui.momentaryEffectsMatrix.append(row);
-  });
+  effectLibraryAnchor = chip;
+  chip.setAttribute("aria-expanded", "true");
+  menu.hidden = false;
+  const rect = chip.getBoundingClientRect();
+  const margin = 8;
+  const openAbove = rect.bottom + 4 + menu.offsetHeight > window.innerHeight - margin;
+  menu.style.left = `${Math.max(margin, Math.min(rect.left, window.innerWidth - menu.offsetWidth - margin))}px`;
+  menu.style.top = `${Math.max(margin, openAbove ? rect.top - menu.offsetHeight - 4 : rect.bottom + 4)}px`;
+  (menu.querySelector(".current") ?? menu.firstElementChild).focus({ preventScroll: true });
+}
+
+function changeEffectSlot(address, change) {
+  const { trackIndex, patternIndex } = address;
+  const track = state.tracks[trackIndex];
+  const pattern = track.patterns[patternIndex];
+  if (getTrackBusPattern(track) !== pattern) {
+    renderEffectsMatrix();
+    return;
+  }
+  change(pattern.effects);
+  state.selectedEffectSlot = address;
+  state.playback?.updateTrackBus(trackIndex, track);
+  syncPatternEffectSettingsPanel();
+  renderEffectsMatrix();
+  writeStoredSession();
 }
 
 function refreshAfterTrackPatternActivation({ persist = true } = {}) {
   syncUi();
   renderTrackSelector();
   renderEffectsMatrix();
-  renderMomentaryEffectsMatrix();
   renderSequencePatternSwitcher();
   renderMixer();
   renderPattern();
@@ -9432,6 +8825,8 @@ function setComposerEnabled(enabled) {
     if (transportRunning) {
       state.transport.currentStep = 0;
       initializeComposerPlayback({ resetSlotIndex: true });
+    } else {
+      syncAllTrackBuses();
     }
   } else {
     state.composer.currentSlotIndex = 0;
@@ -9510,11 +8905,9 @@ function renderComposerGrid() {
         const nextValue = select.value === "rest" ? "rest" : Math.max(0, Math.min(TRACK_PATTERN_COUNT - 1, Number(select.value) || 0));
         state.composer.slots[trackIndex][slotIndex] = nextValue;
         if (state.composer.enabled && state.composer.currentSlotIndex === slotIndex) {
-          const assignedPattern = getComposerAssignedPattern(trackIndex, slotIndex);
-          if (assignedPattern) {
-            state.playback?.updateTrackBus(trackIndex, track, assignedPattern);
-          }
+          state.playback?.updateTrackBus(trackIndex, track);
           resetTrackPlaybackState(trackIndex);
+          renderEffectsMatrix();
           renderPattern(state.currentTransportStep);
         }
         renderComposerGrid();
@@ -9993,7 +9386,6 @@ function syncUi() {
   ui.mixVolume.value = String(Math.round(state.mixVolume * 100));
   ui.mixVolumeValue.textContent = `${Math.round(state.mixVolume * 100)}%`;
   renderPitchLanes();
-  renderMomentaryEffectsMatrix();
   renderSequencePatternSwitcher();
   renderComposerGrid();
   syncWorkspaceTabs();
@@ -10003,12 +9395,7 @@ function syncUi() {
   syncTransportButton();
   syncTrackSettingsOverlay();
   syncAddPatternOverlay();
-  syncFilterOverlay();
-  syncDelayOverlay();
-  syncDriftOverlay();
-  syncSwellOverlay();
   syncPatternEffectSettingsPanel();
-  syncMomentaryEffectSettingsPanel();
   syncSequencerActions();
   ui.regionStart.value = String(Math.round(state.sample.regionStart * 1000));
   ui.regionEnd.value = String(Math.round(state.sample.regionEnd * 1000));
@@ -10270,10 +9657,6 @@ async function loadSessionFile(file) {
     state.voiceNameOverlay.open = false;
     state.sessionClearOverlay.open = false;
     state.transposeOverlay.open = false;
-    state.filterOverlay.open = false;
-    state.delayOverlay.open = false;
-    state.driftOverlay.open = false;
-    state.swellOverlay.open = false;
     state.sampleBrowserOpen = false;
     refreshSessionViews();
     writeStoredSession({ touch: false });
@@ -10330,6 +9713,7 @@ function clearCurrentSessionSettings() {
   state.selectedTrackIndex = 0;
   state.selectedVoiceIndex = 0;
   state.workspaceTab = "session";
+  spinGestures.forEach((_, slot) => stopSpinGesture(slot));
   state.tracks = Array.from({ length: TRACK_COUNT }, (_, index) => createTrack(index + 1));
   state.voices = Array.from({ length: TRACK_COUNT }, (_, index) => createVoiceConfig(index + 1));
   resetVoiceSampleLayers();
@@ -10342,12 +9726,8 @@ function clearCurrentSessionSettings() {
   state.mixVolume = DEFAULT_MIXER_VOLUME;
   state.composer = createDefaultComposerState();
   state.patternSwitcher = createDefaultPatternSwitcherState();
-  state.momentaryEffects = createDefaultMomentaryEffectsState();
+  state.selectedEffectSlot = null;
   updateVoiceSampleRegion(state.selectedVoiceIndex, 0, 1);
-  state.filterOverlay.open = false;
-  state.delayOverlay.open = false;
-  state.driftOverlay.open = false;
-  state.swellOverlay.open = false;
   state.trackSettingsOverlay.open = false;
   state.addPatternOverlay.open = false;
   state.voiceNameOverlay.open = false;
@@ -10361,119 +9741,20 @@ function clearCurrentSessionSettings() {
   setDiagnostics("session settings cleared.", "ok");
 }
 
-function updateTrackFilter(trackIndex, patch) {
+function updateSelectedEffectSettings(patch) {
+  const slot = getSelectedEffectSlot();
+  if (!slot) return;
+  const { trackIndex, patternIndex } = state.selectedEffectSlot;
   const track = state.tracks[trackIndex];
-  if (!track) return;
-  const activePattern = getTrackPattern(track);
-  activePattern.effects.filter = normalizeFilterSettings({ ...activePattern.effects.filter, ...patch }, activePattern.effects.filter);
-  state.playback?.updateTrackBus(trackIndex, track);
-  syncUi();
-  renderEffectsMatrix();
-  writeStoredSession();
-}
-
-function updateTrackDelay(trackIndex, patch) {
-  const track = state.tracks[trackIndex];
-  if (!track) return;
-  const activePattern = getTrackPattern(track);
-  activePattern.effects.delay = normalizeDelaySettings({ ...activePattern.effects.delay, ...patch }, activePattern.effects.delay);
-  state.playback?.updateTrackBus(trackIndex, track);
-  syncUi();
-  renderEffectsMatrix();
-  writeStoredSession();
-}
-
-function updateTrackDrift(trackIndex, patch) {
-  const track = state.tracks[trackIndex];
-  if (!track) return;
-  const activePattern = getTrackPattern(track);
-  activePattern.effects.drift = normalizeDriftSettings({ ...activePattern.effects.drift, ...patch }, activePattern.effects.drift);
-  state.playback?.updateTrackBus(trackIndex, track);
-  syncUi();
-  renderEffectsMatrix();
-  writeStoredSession();
-}
-
-function updateTrackSwell(trackIndex, patch) {
-  const track = state.tracks[trackIndex];
-  if (!track) return;
-  const activePattern = getTrackPattern(track);
-  activePattern.effects.swell = normalizeSwellSettings({ ...activePattern.effects.swell, ...patch }, activePattern.effects.swell);
-  state.playback?.updateTrackBus(trackIndex, track);
-  syncUi();
-  renderEffectsMatrix();
-  writeStoredSession();
-}
-
-function updateMomentaryEffectsForTrack(trackIndex) {
-  state.playback?.updateMomentaryTrackBus(trackIndex);
-  const rampSeconds = state.playback?.getMomentarySpeedRampSeconds(
-    trackIndex,
-    isMomentaryEffectPerforming(trackIndex, "speed"),
-  ) ?? 0.025;
-  state.playback?.applyMomentaryPitchForTrack(trackIndex, rampSeconds);
-}
-
-function updateMomentaryEffectSettings(trackIndex, effectKey, patch) {
-  if (!state.tracks[trackIndex] || !MOMENTARY_EFFECT_KEYS.includes(effectKey)) return;
-  const current = getMomentaryTrackSettings(trackIndex);
-  current[effectKey] = {
-    ...current[effectKey],
-    ...patch,
-  };
-  state.momentaryEffects.settings[trackIndex] = normalizeMomentaryEffectSettings(current, current);
-  updateMomentaryEffectsForTrack(trackIndex);
-  syncUi();
-  renderMomentaryEffectsMatrix();
-  writeStoredSession();
-}
-
-function setMomentaryEffectActive(effectKey, active) {
-  if (!MOMENTARY_EFFECT_KEYS.includes(effectKey)) return;
-  const nextActive = Boolean(active);
-  const wasActive = Boolean(state.momentaryEffects.active[effectKey]);
-  if (wasActive === nextActive) return;
-  const affectedTrackIndexes = state.tracks
-    .map((_, trackIndex) => trackIndex)
-    .filter((trackIndex) => isMomentaryEffectArmed(trackIndex, effectKey));
-  state.momentaryEffects.active[effectKey] = nextActive;
-  if (effectKey === "stutter" && wasActive && !nextActive) {
-    affectedTrackIndexes.forEach((trackIndex) => syncTrackPlaybackStateToTransport(trackIndex));
+  if (getTrackBusPattern(track) !== track.patterns[patternIndex]) {
+    renderEffectsMatrix();
+    return;
   }
-  state.tracks.forEach((_, trackIndex) => {
-    if (!isMomentaryEffectArmed(trackIndex, effectKey)) return;
-    if (effectKey === "speed") {
-      state.playback?.applyMomentaryPitchForTrack(trackIndex, state.playback.getMomentarySpeedRampSeconds(trackIndex, active));
-    } else {
-      updateMomentaryEffectsForTrack(trackIndex);
-    }
-  });
-  renderMomentaryEffectsMatrix();
-  syncMomentaryEffectSettingsPanel();
-}
-
-function releaseAllMomentaryEffects() {
-  MOMENTARY_EFFECT_KEYS.forEach((effectKey) => setMomentaryEffectActive(effectKey, false));
-}
-
-function getMomentaryEffectKeyForKeyboardEvent(event) {
-  const key = String(event.key ?? "").toLowerCase();
-  return MOMENTARY_EFFECT_KEYS.find((effectKey) => MOMENTARY_EFFECT_HOTKEYS[effectKey] === key) ?? null;
-}
-
-function isMomentaryHotkeyBlockedTarget(target) {
-  if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true;
-  if (target instanceof HTMLElement && target.isContentEditable) return true;
-  if (!(target instanceof HTMLInputElement)) return false;
-  return !["range", "checkbox", "radio", "button"].includes(target.type);
-}
-
-function clearMomentaryHotkeyFocus() {
-  const activeElement = document.activeElement;
-  if (!(activeElement instanceof HTMLElement)) return;
-  if (!activeElement.closest(".workspace-panel-momentary-effects")) return;
-  if (isMomentaryHotkeyBlockedTarget(activeElement)) return;
-  activeElement.blur();
+  slot.settings = normalizeEffectSettings(slot.key, { ...slot.settings, ...patch });
+  state.playback?.updateTrackBus(trackIndex, track);
+  if (slot.key === "speed") state.playback?.applyEffectPitchForTrack(trackIndex, 0.025);
+  syncPatternEffectSettingsPanel();
+  writeStoredSession();
 }
 
 function sanitizeFloatField(input, fallback) {
@@ -10826,6 +10107,7 @@ ui.addPatternCreateAction.addEventListener("click", () => {
   const track = state.tracks[trackIndex];
   const defaultPattern = createDefaultPatternForTrack(trackIndex, targetPatternIndex);
   defaultPattern.isDefined = true;
+  defaultPattern.effects = getTrackPattern(track, targetPatternIndex).effects;
   track.patterns[targetPatternIndex] = defaultPattern;
   closeAddPatternOverlay();
   requestTrackPatternActivation(trackIndex, targetPatternIndex, { selectTrack: true });
@@ -10914,71 +10196,6 @@ ui.fmMod1Wave.addEventListener("change", () => {
   }
   updateSelectedVoice(patch);
 });
-ui.filterFrequency.addEventListener("input", () => {
-  updateTrackFilter(state.filterOverlay.trackIndex, { frequency: Number(ui.filterFrequency.value) });
-});
-ui.filterQ.addEventListener("input", () => {
-  updateTrackFilter(state.filterOverlay.trackIndex, { q: Number(ui.filterQ.value) });
-});
-ui.filterTypeRadios.forEach((radio) => {
-  radio.addEventListener("change", () => {
-    if (!radio.checked) return;
-    updateTrackFilter(state.filterOverlay.trackIndex, { type: radio.value });
-  });
-});
-ui.filterOverlayClose.addEventListener("click", () => closeFilterOverlay());
-ui.filterOverlay.addEventListener("click", (event) => {
-  if (!(event.target instanceof HTMLElement)) return;
-  if (event.target.dataset.overlayClose === "true") closeFilterOverlay();
-});
-ui.delayTime.addEventListener("input", () => {
-  updateTrackDelay(state.delayOverlay.trackIndex, { time: Number(ui.delayTime.value) });
-});
-ui.delayRepeats.addEventListener("input", () => {
-  updateTrackDelay(state.delayOverlay.trackIndex, { repeats: Number(ui.delayRepeats.value) });
-});
-ui.delayDecay.addEventListener("input", () => {
-  updateTrackDelay(state.delayOverlay.trackIndex, { decay: Number(ui.delayDecay.value) });
-});
-ui.delayEchoLevel.addEventListener("input", () => {
-  updateTrackDelay(state.delayOverlay.trackIndex, { echoLevel: Number(ui.delayEchoLevel.value) });
-});
-ui.delayTone.addEventListener("input", () => {
-  updateTrackDelay(state.delayOverlay.trackIndex, { tone: Number(ui.delayTone.value) });
-});
-ui.delayMix.addEventListener("input", () => {
-  updateTrackDelay(state.delayOverlay.trackIndex, { mix: Number(ui.delayMix.value) });
-});
-ui.delayOverlayClose.addEventListener("click", () => closeDelayOverlay());
-ui.delayOverlay.addEventListener("click", (event) => {
-  if (!(event.target instanceof HTMLElement)) return;
-  if (event.target.dataset.delayOverlayClose === "true") closeDelayOverlay();
-});
-ui.driftRate.addEventListener("change", () => {
-  const drift = getTrackDrift(state.driftOverlay.trackIndex);
-  updateTrackDrift(state.driftOverlay.trackIndex, { rate: sanitizeFloatField(ui.driftRate, drift.rate) });
-});
-ui.driftAmount.addEventListener("input", () => {
-  updateTrackDrift(state.driftOverlay.trackIndex, { amount: Number(ui.driftAmount.value) });
-});
-ui.driftOverlayClose.addEventListener("click", () => closeDriftOverlay());
-ui.driftOverlay.addEventListener("click", (event) => {
-  if (!(event.target instanceof HTMLElement)) return;
-  if (event.target.dataset.driftOverlayClose === "true") closeDriftOverlay();
-});
-ui.swellRate.addEventListener("change", () => {
-  const swell = getTrackSwell(state.swellOverlay.trackIndex);
-  updateTrackSwell(state.swellOverlay.trackIndex, { rate: sanitizeFloatField(ui.swellRate, swell.rate) });
-});
-ui.swellAmount.addEventListener("input", () => {
-  updateTrackSwell(state.swellOverlay.trackIndex, { amount: Number(ui.swellAmount.value) });
-});
-ui.swellOverlayClose.addEventListener("click", () => closeSwellOverlay());
-ui.swellOverlay.addEventListener("click", (event) => {
-  if (!(event.target instanceof HTMLElement)) return;
-  if (event.target.dataset.swellOverlayClose === "true") closeSwellOverlay();
-});
-
 ui.sampleBrowserToggle.addEventListener("click", () => openSampleBrowser());
 ui.sampleBrowserClose.addEventListener("click", () => closeSampleBrowser());
 ui.sampleBrowserOverlay.addEventListener("click", (event) => {
@@ -11112,6 +10329,42 @@ ui.transportToggle.addEventListener("click", async () => {
   }
 });
 
+ui.effectLibrary.addEventListener("keydown", (event) => {
+  event.stopPropagation();
+  const items = Array.from(ui.effectLibrary.children);
+  switch (event.key) {
+    case "Escape":
+      event.preventDefault();
+      closeEffectLibrary({ restoreFocus: true });
+      break;
+    case "Tab":
+      closeEffectLibrary({ restoreFocus: true });
+      break;
+    case "ArrowDown":
+    case "ArrowUp": {
+      event.preventDefault();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      const index = items.indexOf(document.activeElement);
+      items[(index + step + items.length) % items.length].focus({ preventScroll: true });
+      break;
+    }
+    case "Home":
+    case "End":
+      event.preventDefault();
+      items.at(event.key === "Home" ? 0 : -1).focus({ preventScroll: true });
+      break;
+  }
+});
+document.addEventListener("pointerdown", (event) => {
+  if (effectLibraryAnchor && !ui.effectLibrary.contains(event.target) && !effectLibraryAnchor.contains(event.target)) {
+    closeEffectLibrary();
+  }
+});
+window.addEventListener("scroll", (event) => {
+  if (event.target !== ui.effectLibrary) closeEffectLibrary();
+}, { capture: true, passive: true });
+window.addEventListener("resize", () => closeEffectLibrary());
+
 window.addEventListener("keydown", async (event) => {
   if (event.key === "Escape" && state.addPatternOverlay.open) {
     closeAddPatternOverlay();
@@ -11129,41 +10382,8 @@ window.addEventListener("keydown", async (event) => {
     closeTransposeOverlay();
     return;
   }
-  if (event.key === "Escape" && state.filterOverlay.open) {
-    closeFilterOverlay();
-    return;
-  }
-  if (event.key === "Escape" && state.delayOverlay.open) {
-    closeDelayOverlay();
-    return;
-  }
-  if (event.key === "Escape" && state.driftOverlay.open) {
-    closeDriftOverlay();
-    return;
-  }
-  if (event.key === "Escape" && state.swellOverlay.open) {
-    closeSwellOverlay();
-    return;
-  }
   if (event.key === "Escape" && state.sampleBrowserOpen) {
     closeSampleBrowser();
-    return;
-  }
-  const momentaryEffectKey = getMomentaryEffectKeyForKeyboardEvent(event);
-  if (momentaryEffectKey && !isMomentaryHotkeyBlockedTarget(event.target)) {
-    event.preventDefault();
-    clearMomentaryHotkeyFocus();
-    if (!event.repeat) {
-      momentaryHeldEffectKeys.add(momentaryEffectKey);
-      try {
-        await ensureAudio();
-        if (momentaryHeldEffectKeys.has(momentaryEffectKey)) {
-          setMomentaryEffectActive(momentaryEffectKey, true);
-        }
-      } catch (error) {
-        setDiagnostics(`momentary effect failed: ${error.message}`, "error");
-      }
-    }
     return;
   }
   if (event.code !== "Space") return;
@@ -11191,17 +10411,9 @@ window.addEventListener("keydown", async (event) => {
   }
 });
 
-window.addEventListener("keyup", (event) => {
-  const momentaryEffectKey = getMomentaryEffectKeyForKeyboardEvent(event);
-  if (!momentaryEffectKey) return;
-  momentaryHeldEffectKeys.delete(momentaryEffectKey);
-  setMomentaryEffectActive(momentaryEffectKey, false);
-});
-
 window.addEventListener("blur", () => {
-  momentaryHeldEffectKeys.clear();
-  releaseAllMomentarySpinGestures();
-  releaseAllMomentaryEffects();
+  spinGestures.forEach((_, slot) => stopSpinGesture(slot));
+  closeEffectLibrary();
 });
 
 applyStoredSession();
@@ -11213,7 +10425,6 @@ renderSampleLibrary();
 syncSampleBrowserOverlay();
 renderTrackSelector();
 renderEffectsMatrix();
-renderMomentaryEffectsMatrix();
 renderSequencePatternSwitcher();
 renderMixer();
 renderPattern();
