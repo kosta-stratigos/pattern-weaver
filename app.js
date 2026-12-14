@@ -1528,6 +1528,21 @@ class PlaybackLayer {
     this.trackSustainedVoices?.forEach((_, trackIndex) => this.stopTrackSustainedVoice(trackIndex));
   }
 
+  stopDropoutNoise() {
+    const now = this.audioContext.currentTime;
+    const fadeMs = 5;
+    const fade = { duration: fadeMs, points: [{ time: 0, value: 1 }, { time: fadeMs, value: 0 }] };
+    for (const { effectStages } of this.trackBuses) {
+      for (const stage of effectStages) {
+        if (stage?.slot.key !== "dropout") continue;
+        stage.nextNoiseTime = now;
+        if (stage.noiseWindow?.end > now) {
+          stage.noiseWindow = scheduleDropoutWindow(stage.noiseGain.gain, stage.noiseWindow, now, fade, 0, 0);
+        }
+      }
+    }
+  }
+
   createNoiseBuffer() {
     const length = this.audioContext.sampleRate * 2;
     const buffer = this.audioContext.createBuffer(1, length, this.audioContext.sampleRate);
@@ -1832,7 +1847,7 @@ class PlaybackLayer {
       }
     }
 
-    if (now < stage.nextNoiseTime) return;
+    if (!isTransportRunning() || now < stage.nextNoiseTime) return;
     stage.nextNoiseTime = now + 1 / noiseSpeed;
     const roll = Math.random();
     if (roll >= noiseDensity / 100 || noise <= 0) return;
@@ -2771,6 +2786,7 @@ class TransportLayer {
   stop() {
     window.clearInterval(this.intervalId);
     this.intervalId = null;
+    this.playbackLayer.stopDropoutNoise();
     this.currentStep = 0;
     this.state.composer.currentSlotStep = 0;
     this.playbackLayer.stopAllSustainedVoices();
