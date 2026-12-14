@@ -105,26 +105,7 @@ const ui = {
   voicePlacementField: document.querySelector("#voice-placement-field"),
   voicePlacement: document.querySelector("#voice-placement"),
   voicePlacementValue: document.querySelector("#voice-placement-value"),
-  grainEnvelopeType: document.querySelector("#grain-envelope-type"),
-  grainEnvelopeAttack: document.querySelector("#grain-envelope-attack"),
-  grainEnvelopeAttackValue: document.querySelector("#grain-envelope-attack-value"),
-  grainEnvelopeAttackField: document.querySelector("#grain-envelope-attack-field"),
-  grainEnvelopeDecay: document.querySelector("#grain-envelope-decay"),
-  grainEnvelopeDecayValue: document.querySelector("#grain-envelope-decay-value"),
-  grainEnvelopeDecayField: document.querySelector("#grain-envelope-decay-field"),
-  grainEnvelopeSustain: document.querySelector("#grain-envelope-sustain"),
-  grainEnvelopeSustainValue: document.querySelector("#grain-envelope-sustain-value"),
-  grainEnvelopeSustainField: document.querySelector("#grain-envelope-sustain-field"),
-  grainEnvelopeRelease: document.querySelector("#grain-envelope-release"),
-  grainEnvelopeReleaseValue: document.querySelector("#grain-envelope-release-value"),
-  grainEnvelopeReleaseField: document.querySelector("#grain-envelope-release-field"),
-  grainEnvelopeGaussianWidth: document.querySelector("#grain-envelope-gaussian-width"),
-  grainEnvelopeGaussianWidthValue: document.querySelector("#grain-envelope-gaussian-width-value"),
-  grainEnvelopeGaussianWidthField: document.querySelector("#grain-envelope-gaussian-width-field"),
-  grainEnvelopeTukeyTaper: document.querySelector("#grain-envelope-tukey-taper"),
-  grainEnvelopeTukeyTaperValue: document.querySelector("#grain-envelope-tukey-taper-value"),
-  grainEnvelopeTukeyTaperField: document.querySelector("#grain-envelope-tukey-taper-field"),
-  grainEnvelopeVisualizer: document.querySelector("#grain-envelope-visualizer"),
+  sharedVoiceEnvelopeGroup: document.querySelector("#shared-voice-envelope-group"),
   grainReverseToggle: document.querySelector("#grain-reverse-toggle"),
   grainUseNotePitchToggle: document.querySelector("#grain-use-note-pitch-toggle"),
   grainPlayOneShot: document.querySelector("#grain-play-one-shot"),
@@ -313,12 +294,15 @@ const TRACK_COLORS = ["#59d0ff", "#ff8f5a", "#8dff7a", "#ffd34d", "#c18bff", "#f
 const EFFECT_SLOT_COUNT = 4;
 const MAX_DELAY_REPEATS = 5;
 const MAX_DELAY_TIME_MS = 1200;
+const MIN_DROPOUT_WIDTH_MS = 1;
+const MAX_DROPOUT_WIDTH_MS = 250;
+const MAX_DROPOUT_NOISE_WIDTH_MS = 500;
 const EFFECT_LABELS = {
   filter: "Filter",
   delay: "Delay",
   drift: "Drift",
   swell: "Swell",
-  crackle: "Crackle",
+  dropout: "Dropout",
   stutter: "Stutter",
   speed: "Spin",
   glitch: "Glitch",
@@ -358,6 +342,30 @@ const ENVELOPE_WINDOW_PROFILES = {
     fallbackType: "hann",
     legacyTypeMap: { ad: "hann", hold: "adsr", looping: "adsr" },
   },
+};
+const GRAIN_ENVELOPE_FIELDS = [
+  ["attack", "attack", "adsr", formatGrainEnvelopeMs],
+  ["decay", "decay", "adsr", formatGrainEnvelopeMs],
+  ["sustain", "sustain", "adsr", formatPercent],
+  ["release", "release", "adsr", formatGrainEnvelopeMs],
+  ["gaussianWidth", "gaussian-width", "gaussian", formatPercent],
+  ["tukeyTaper", "tukey-taper", "tukey", formatPercent],
+];
+const DROPOUT_WINDOW_CONTROLS = [
+  { key: "dropoutWindow", prefix: "dropout-window", title: "Dropouts Window", durationKey: "width" },
+  { key: "noiseWindow", prefix: "dropout-noise-window", title: "Noise Window", durationKey: "noiseWidth" },
+];
+const DROPOUT_SLIDERS = {
+  speed: { label: "Speed", min: 0.5, max: 40, step: 0.5, format: formatDropoutSpeed },
+  density: { label: "Density", min: 0, max: 100, format: formatPercent },
+  depth: { label: "Depth", min: 0, max: 100, format: formatPercent },
+  width: { label: "Width", min: MIN_DROPOUT_WIDTH_MS, max: MAX_DROPOUT_WIDTH_MS, format: formatDropoutWidth },
+  noiseSpeed: { id: "noise-speed", label: "Speed", min: 0.5, max: 40, step: 0.5, format: formatDropoutSpeed },
+  noise: { label: "Level", min: 0, max: 400, format: (value) => formatPercent(value, 400) },
+  noiseDensity: { id: "noise-density", label: "Density", min: 0, max: 100, format: formatPercent },
+  noiseFilter: { id: "noise-filter", label: "Filter", min: 1200, max: 16000, step: 100, format: formatFilterFrequency },
+  noiseQ: { id: "noise-q", label: "Q", min: 0.1, max: 12, step: 0.1, format: formatFilterQ },
+  noiseWidth: { id: "noise-width", label: "Width", min: MIN_DROPOUT_WIDTH_MS, max: MAX_DROPOUT_NOISE_WIDTH_MS, format: formatDropoutWidth },
 };
 const CHOP_PLAYHEAD_BEHAVIORS = ["fixed", "random", "note"];
 const CHOP_PLAYBACK_MODES = ["one-shot", "loop"];
@@ -573,19 +581,19 @@ function formatMomentarySpinRange(value) {
   return `${Math.round(clampMomentarySpinRange(value, 100))}%`;
 }
 
-function clampCrackleNoiseAmount(value, fallback = 100) {
+function clampDropoutNoiseAmount(value, fallback = 100) {
   const fallbackNumeric = Number.isFinite(Number(fallback)) ? Number(fallback) : 100;
   const resolved = Number.isFinite(Number(value)) ? Number(value) : fallbackNumeric;
   return Math.max(0, Math.min(400, resolved));
 }
 
-function clampCrackleNoiseFilterFrequency(value, fallback = 12000) {
+function clampDropoutNoiseFilterFrequency(value, fallback = 12000) {
   const fallbackNumeric = Number.isFinite(Number(fallback)) ? Number(fallback) : 12000;
   const resolved = Number.isFinite(Number(value)) ? Number(value) : fallbackNumeric;
   return Math.max(1200, Math.min(16000, resolved));
 }
 
-function clampCrackleNoiseFilterQ(value, fallback = 0.8) {
+function clampDropoutNoiseFilterQ(value, fallback = 0.8) {
   const fallbackNumeric = Number.isFinite(Number(fallback)) ? Number(fallback) : 0.8;
   const resolved = Number.isFinite(Number(value)) ? Number(value) : fallbackNumeric;
   return Math.max(0.1, Math.min(12, resolved));
@@ -714,6 +722,10 @@ function createDefaultGrainEnvelope() {
     gaussianWidth: 50,
     tukeyTaper: 60,
   };
+}
+
+function createDefaultDropoutWindow() {
+  return { ...createDefaultGrainEnvelope(), type: "gaussian" };
 }
 
 function createDefaultComposerSlots() {
@@ -999,16 +1011,24 @@ function normalizeEffectSettings(key, source = {}) {
     case "delay": return normalizeDelaySettings(source);
     case "drift": return normalizeDriftSettings(source);
     case "swell": return normalizeSwellSettings(source);
-    case "crackle":
+    case "dropout": {
+      const speed = clampMomentarySpeedHz(source.speed, 14);
+      const width = Math.round(clampMomentaryMs(source.width, MIN_DROPOUT_WIDTH_MS, MAX_DROPOUT_WIDTH_MS, 15));
       return {
-        speed: clampMomentarySpeedHz(source.speed, 14),
+        speed,
         density: clampUnitPercent(source.density, 42),
         depth: clampUnitPercent(source.depth, 78),
-        noise: clampCrackleNoiseAmount(source.noise, 100),
-        noiseDensity: clampUnitPercent(source.noiseDensity, 100),
-        noiseFilter: clampCrackleNoiseFilterFrequency(source.noiseFilter, 12000),
-        noiseQ: clampCrackleNoiseFilterQ(source.noiseQ, 0.8),
+        width,
+        noise: clampDropoutNoiseAmount(source.noise, 100),
+        noiseSpeed: clampMomentarySpeedHz(source.noiseSpeed, speed),
+        noiseDensity: clampUnitPercent(source.noiseDensity, 42),
+        noiseFilter: clampDropoutNoiseFilterFrequency(source.noiseFilter, 12000),
+        noiseQ: clampDropoutNoiseFilterQ(source.noiseQ, 0.8),
+        noiseWidth: Math.round(clampMomentaryMs(source.noiseWidth ?? width, MIN_DROPOUT_WIDTH_MS, MAX_DROPOUT_NOISE_WIDTH_MS, width)),
+        dropoutWindow: normalizeGrainEnvelope(source.dropoutWindow ?? {}, createDefaultDropoutWindow()),
+        noiseWindow: normalizeGrainEnvelope(source.noiseWindow ?? {}, createDefaultDropoutWindow()),
       };
+    }
     case "stutter":
       return {
         attack: clampMomentaryMs(source.attack, 0, 200, 8),
@@ -1041,12 +1061,15 @@ function normalizeEffectSlots(source = []) {
 
   return Array.from({ length: EFFECT_SLOT_COUNT }, (_, index) => {
     const slot = slots[index];
-    if (!slot || !Object.hasOwn(EFFECT_LABELS, slot.key)) return null;
-    return {
-      key: slot.key,
-      enabled: Boolean(slot.enabled),
-      settings: normalizeEffectSettings(slot.key, slot.settings ?? {}),
-    };
+    const key = slot?.key === "crackle" ? "dropout" : slot?.key;
+    if (!Object.hasOwn(EFFECT_LABELS, key)) return null;
+    const settings = slot.settings ?? {};
+    // The former noise density was conditional on a dropout.
+    const sourceSettings = slot.key === "crackle" ? {
+      ...settings,
+      noiseDensity: Math.round(clampUnitPercent(settings.density, 42) * clampUnitPercent(settings.noiseDensity, 100) / 100),
+    } : settings;
+    return { key, enabled: Boolean(slot.enabled), settings: normalizeEffectSettings(key, sourceSettings) };
   });
 }
 
@@ -1140,6 +1163,43 @@ function createEnvelopeWindowCurve(type, envelope = {}, peakLevel = 1, sampleCou
   curve[0] = 0;
   curve[curve.length - 1] = 0;
   return curve;
+}
+
+function scheduleDropoutWindow(gain, previous, when, shape, idleGain, hitGain) {
+  let startGain = idleGain;
+  gain.cancelScheduledValues(when);
+
+  if (previous && when <= previous.end) {
+    // Match the interrupted ramp's gain at the retrigger time.
+    const elapsed = (when - previous.when) * 1000;
+    const rightIndex = previous.points.findIndex((point) => point.time > elapsed);
+    startGain = previous.values.at(-1);
+    if (rightIndex > 0) {
+      const leftIndex = rightIndex - 1;
+      const left = previous.points[leftIndex].time;
+      const right = previous.points[rightIndex].time;
+      const elapsedFraction = (elapsed - left) / (right - left);
+      startGain = previous.values[leftIndex] + (previous.values[rightIndex] - previous.values[leftIndex]) * elapsedFraction;
+    }
+    gain.linearRampToValueAtTime(startGain, when);
+  } else {
+    gain.setValueAtTime(startGain, when);
+  }
+
+  const { points, duration } = shape;
+  const peakIndex = points.findIndex((point) => point.value === 1);
+  const values = new Float32Array(points.length);
+  values[0] = startGain;
+  for (let index = 1; index < points.length; index += 1) {
+    const point = points[index];
+    const edgeGain = index <= peakIndex ? startGain : idleGain;
+    const value = edgeGain + (hitGain - edgeGain) * point.value;
+    const time = when + point.time / 1000;
+    if (point.time === points[index - 1].time) gain.setValueAtTime(value, time);
+    else gain.linearRampToValueAtTime(value, time);
+    values[index] = value;
+  }
+  return { when, end: when + duration / 1000, points, values };
 }
 
 function applyGrainAdsrEnvelopeToGain(gainParam, when, grainDuration, envelope, peakLevel = 1) {
@@ -1616,7 +1676,7 @@ class PlaybackLayer {
         stage.frequency = stage.lfo.frequency.value;
         break;
       }
-      case "crackle": {
+      case "dropout": {
         stage.output = add(audio.createGain());
         stage.noiseGain = add(audio.createGain());
         stage.noiseFilter = add(audio.createBiquadFilter());
@@ -1628,8 +1688,9 @@ class PlaybackLayer {
         stage.noiseFilter.connect(stage.noiseGain);
         stage.noiseGain.connect(stage.output);
         input.connect(stage.output);
-        stage.tick = (time) => this.tickCrackle(stage, time);
-        stage.nextTime = now;
+        stage.tick = (time) => this.tickDropout(stage, time);
+        stage.nextDropoutTime = now;
+        stage.nextNoiseTime = now;
         start(noise);
         break;
       }
@@ -1708,6 +1769,10 @@ class PlaybackLayer {
         stage.lfo.frequency.setValueAtTime(stage.frequency, now);
         stage.depth.gain.setValueAtTime(settings.amount / 100, now);
         break;
+      case "dropout":
+        stage.dropoutShape = buildEnvelopeWindowCycle(settings.dropoutWindow, "grain", settings.width, 33);
+        stage.noiseShape = buildEnvelopeWindowCycle(settings.noiseWindow, "grain", settings.noiseWidth, 33);
+        break;
       case "stutter":
         stage.stutterDelay.delayTime.setTargetAtTime(
           Math.max(0.012, Math.min(0.18, (0.2 + settings.length * 0.006) / settings.cycleSpeed)),
@@ -1757,27 +1822,26 @@ class PlaybackLayer {
     if (pitchGlide !== null) this.applyEffectPitchForTrack(trackIndex, pitchGlide);
   }
 
-  tickCrackle(stage, now) {
-    if (now < stage.nextTime) return;
-    const { speed, density, depth, noise, noiseDensity, noiseFilter, noiseQ } = stage.slot.settings;
-    const cycleSeconds = 1 / speed;
-    stage.nextTime = now + cycleSeconds;
-    const dropoutThreshold = 1 - density / 100;
-    const roll = Math.random();
-    const hit = density > 0 && roll >= dropoutThreshold;
-    stage.input.gain.setValueAtTime(hit ? Math.max(0.0001, 1 - depth / 100) : 1, now);
-    if (!hit || Math.random() >= noiseDensity / 100) return;
+  tickDropout(stage, now) {
+    const { speed, density, depth, noise, noiseSpeed, noiseDensity, noiseFilter, noiseQ } = stage.slot.settings;
+    if (now >= stage.nextDropoutTime) {
+      stage.nextDropoutTime = now + 1 / speed;
+      if (Math.random() < density / 100) {
+        const duckGain = Math.max(0.0001, 1 - depth / 100);
+        stage.duckWindow = scheduleDropoutWindow(stage.input.gain, stage.duckWindow, now, stage.dropoutShape, 1, duckGain);
+      }
+    }
 
-    const overshoot = (roll - dropoutThreshold) / (density / 100);
-    const duration = Math.max(0.006, Math.min(0.065, cycleSeconds * (0.1 + overshoot * 0.18)));
-    const level = Math.min(0.95, (0.025 + depth * 0.002) * (0.65 + overshoot * 0.35) * noise / 100);
+    if (now < stage.nextNoiseTime) return;
+    stage.nextNoiseTime = now + 1 / noiseSpeed;
+    const roll = Math.random();
+    if (roll >= noiseDensity / 100 || noise <= 0) return;
+
+    const variation = 0.65 + 0.35 * (roll / (noiseDensity / 100));
+    const level = 0.18 * variation * noise / 100;
     stage.noiseFilter.frequency.setValueAtTime(noiseFilter, now);
     stage.noiseFilter.Q.setValueAtTime(noiseQ, now);
-    const gain = stage.noiseGain.gain;
-    gain.cancelScheduledValues(now);
-    gain.setValueAtTime(level, now);
-    gain.linearRampToValueAtTime(0.0001, now + duration);
-    gain.setValueAtTime(0, now + duration + 0.001);
+    stage.noiseWindow = scheduleDropoutWindow(stage.noiseGain.gain, stage.noiseWindow, now, stage.noiseShape, 0, level);
   }
 
   tickStutter(stage, now) {
@@ -3644,6 +3708,27 @@ function getSelectedEffectSlot() {
   return state.selectedEffectSlot ? getEffectSlot(state.selectedEffectSlot) : null;
 }
 
+function restoreEffectSlotSelection(address) {
+  if (address === undefined) {
+    // Older sessions only saved which effects were enabled.
+    const enabledSlots = state.tracks.flatMap((track, trackIndex) => {
+      const pattern = getTrackBusPattern(track);
+      const patternIndex = track.patterns.indexOf(pattern);
+      return pattern.effects.flatMap((slot, slotIndex) =>
+        slot?.enabled ? [{ trackIndex, patternIndex, slotIndex }] : [],
+      );
+    });
+    return enabledSlots.length === 1 ? enabledSlots[0] : null;
+  }
+
+  const { trackIndex, patternIndex, slotIndex } = address ?? {};
+  if (![trackIndex, patternIndex, slotIndex].every(Number.isInteger)) return null;
+  const track = state.tracks[trackIndex];
+  const pattern = track?.patterns[patternIndex];
+  if (!pattern?.effects[slotIndex] || getTrackBusPattern(track) !== pattern) return null;
+  return { trackIndex, patternIndex, slotIndex };
+}
+
 function createEffectSettingsSlider({
   id,
   label,
@@ -3870,85 +3955,8 @@ function renderEffectSettingsControls(effectKey, settings) {
     );
   }
 
-  if (effectKey === "crackle") {
-    const crackle = settings;
-    const layout = document.createElement("div");
-    layout.className = "momentary-crackle-settings-layout";
-    layout.append(
-      createMomentarySettingsGroup("Crackle", [
-        createEffectSettingsSlider({
-          id: "momentary-effect-crackle-speed",
-          label: "Speed",
-          min: 0.5,
-          max: 40,
-          step: 0.5,
-          value: crackle.speed,
-          valueText: `${crackle.speed.toFixed(crackle.speed >= 10 ? 0 : 1)} Hz`,
-          onInput: (input) => updateSelectedEffectSettings({ speed: Number(input.value) }),
-        }),
-        createEffectSettingsSlider({
-          id: "momentary-effect-crackle-density",
-          label: "Density",
-          min: 0,
-          max: 100,
-          value: Math.round(crackle.density),
-          valueText: `${Math.round(crackle.density)}%`,
-          onInput: (input) => updateSelectedEffectSettings({ density: Number(input.value) }),
-        }),
-        createEffectSettingsSlider({
-          id: "momentary-effect-crackle-depth",
-          label: "Depth",
-          min: 0,
-          max: 100,
-          value: Math.round(crackle.depth),
-          valueText: `${Math.round(crackle.depth)}%`,
-          onInput: (input) => updateSelectedEffectSettings({ depth: Number(input.value) }),
-        }),
-      ]),
-      createMomentarySettingsGroup("Noise", [
-        createEffectSettingsSlider({
-          id: "momentary-effect-crackle-noise",
-          label: "Level",
-          min: 0,
-          max: 400,
-          value: Math.round(crackle.noise),
-          valueText: `${Math.round(crackle.noise)}%`,
-          onInput: (input) => updateSelectedEffectSettings({ noise: Number(input.value) }),
-        }),
-        createEffectSettingsSlider({
-          id: "momentary-effect-crackle-noise-density",
-          label: "Density",
-          min: 0,
-          max: 100,
-          value: Math.round(crackle.noiseDensity),
-          valueText: `${Math.round(crackle.noiseDensity)}%`,
-          onInput: (input) => updateSelectedEffectSettings({ noiseDensity: Number(input.value) }),
-        }),
-        createEffectSettingsSlider({
-          id: "momentary-effect-crackle-noise-filter",
-          label: "Filter",
-          min: 1200,
-          max: 16000,
-          step: 100,
-          value: Math.round(crackle.noiseFilter),
-          valueText: formatFilterFrequency(crackle.noiseFilter),
-          onInput: (input) => updateSelectedEffectSettings({ noiseFilter: Number(input.value) }),
-        }),
-        createEffectSettingsSlider({
-          id: "momentary-effect-crackle-noise-q",
-          label: "Q",
-          min: 0.1,
-          max: 12,
-          step: 0.1,
-          value: crackle.noiseQ,
-          valueText: crackle.noiseQ.toFixed(1),
-          onInput: (input) => updateSelectedEffectSettings({ noiseQ: Number(input.value) }),
-        }),
-      ]),
-    );
-    body.append(
-      layout,
-    );
+  if (effectKey === "dropout") {
+    body.append(createDropoutSettingsControls(settings));
     return;
   }
 
@@ -4154,16 +4162,13 @@ function syncPatternEffectSettingsPanel() {
     if (rate instanceof HTMLInputElement) rate.value = String(swell.rate);
     if (amount instanceof HTMLInputElement) amount.value = String(Math.round(swell.amount));
     if (amountValue) amountValue.textContent = `${Math.round(swell.amount)}%`;
-  } else if (key === "crackle") {
-    [
-      ["speed", settings.speed, `${settings.speed.toFixed(settings.speed >= 10 ? 0 : 1)} Hz`],
-      ["density", settings.density, `${Math.round(settings.density)}%`],
-      ["depth", settings.depth, `${Math.round(settings.depth)}%`],
-      ["noise", settings.noise, `${Math.round(settings.noise)}%`],
-      ["noise-density", settings.noiseDensity, `${Math.round(settings.noiseDensity)}%`],
-      ["noise-filter", settings.noiseFilter, formatFilterFrequency(settings.noiseFilter)],
-      ["noise-q", settings.noiseQ, settings.noiseQ.toFixed(1)],
-    ].forEach(([key, value, text]) => syncSliderValue(root, `#momentary-effect-crackle-${key}`, value, text));
+  } else if (key === "dropout") {
+    for (const [key, control] of Object.entries(DROPOUT_SLIDERS)) {
+      syncSliderValue(root, `#dropout-${control.id ?? key}`, settings[key], control.format(settings[key]));
+    }
+    for (const { key, prefix, durationKey } of DROPOUT_WINDOW_CONTROLS) {
+      syncGrainEnvelopeControls(root.querySelector(`#${prefix}-group`), prefix, settings[key], settings[durationKey]);
+    }
   } else if (key === "stutter") {
     [
       ["attack", settings.attack, `${Math.round(settings.attack)} ms`],
@@ -4269,9 +4274,72 @@ function createMomentarySpinDirectionSlider(settings) {
   return field;
 }
 
-function createMomentarySettingsGroup(title, controls) {
+function formatDropoutSpeed(value) {
+  return `${Number(value.toFixed(1))} Hz`;
+}
+
+function formatDropoutWidth(value) {
+  return `${value} ms`;
+}
+
+function createDropoutSettingsControls(settings) {
+  const slider = (key) => {
+    const { id = key, label, min, max, step, format } = DROPOUT_SLIDERS[key];
+    return createEffectSettingsSlider({
+      id: `dropout-${id}`,
+      label,
+      min,
+      max,
+      step,
+      value: settings[key],
+      valueText: format(settings[key]),
+      onInput: (input) => updateSelectedEffectSettings({ [key]: Number(input.value) }),
+    });
+  };
+  const pairedSliders = (left, right) => {
+    const row = document.createElement("div");
+    row.className = "dropout-control-row";
+    row.append(slider(left), slider(right));
+    return row;
+  };
+
+  const layout = document.createElement("div");
+  layout.className = "dropout-settings-layout";
+  const dropouts = createDropoutSettingsGroup("Dropouts", ["speed", "density", "depth", "width"].map(slider));
+  const noise = createDropoutSettingsGroup("Noise", [
+    slider("noiseSpeed"),
+    pairedSliders("noise", "noiseDensity"),
+    pairedSliders("noiseFilter", "noiseQ"),
+    slider("noiseWidth"),
+  ]);
+  const column = (controls, { key, prefix, title }) => {
+    const group = ui.sharedVoiceEnvelopeGroup.cloneNode(true);
+    group.id = `${prefix}-group`;
+    group.setAttribute("aria-labelledby", `${prefix}-title`);
+    group.querySelectorAll("[id]").forEach((element) => {
+      element.id = element.id.replace("grain-envelope", prefix);
+    });
+    group.querySelector(`#${prefix}-title`).textContent = title;
+    group.querySelector(`#${prefix}-visualizer`).setAttribute("aria-label", `${title} shape`);
+    bindGrainEnvelopeControls(group, prefix, (patch) => {
+      const current = getSelectedEffectSlot()?.settings[key];
+      if (current) updateSelectedEffectSettings({ [key]: { ...current, ...patch } });
+    });
+    const stack = document.createElement("div");
+    stack.className = "dropout-settings-column control-stack";
+    stack.append(controls, group);
+    return stack;
+  };
+  layout.append(
+    column(dropouts, DROPOUT_WINDOW_CONTROLS[0]),
+    column(noise, DROPOUT_WINDOW_CONTROLS[1]),
+  );
+  return layout;
+}
+
+function createDropoutSettingsGroup(title, controls) {
   const group = document.createElement("section");
-  group.className = "momentary-settings-subgroup";
+  group.className = "dropout-settings-group";
   const heading = document.createElement("h4");
   heading.textContent = title;
   group.append(heading, ...controls);
@@ -4958,6 +5026,7 @@ function createSessionSnapshot() {
     steps: state.steps,
     selectedTrackIndex: state.selectedTrackIndex,
     selectedVoiceIndex: state.selectedVoiceIndex,
+    selectedEffectSlot: getSelectedEffectSlot() ? { ...state.selectedEffectSlot } : null,
     workspaceTab: state.workspaceTab,
     mixVolume: state.mixVolume,
     composer: {
@@ -5101,6 +5170,7 @@ function applyStoredSession(snapshot = readStoredSession()) {
     state.tracks = [legacyTrack, ...Array.from({ length: TRACK_COUNT - 1 }, (_, index) => createTrack(index + 2))];
   }
 
+  state.selectedEffectSlot = restoreEffectSlotSelection(stored.selectedEffectSlot);
   resetVoiceSampleLayers();
   if (legacySampleRegion) {
     state.voices.forEach((voice, index) => {
@@ -5993,11 +6063,11 @@ function ensureSynthScopeAnimation() {
   state.synthScopeAnimationFrameId = window.requestAnimationFrame(drawSynthScopeFrame);
 }
 
-function buildEnvelopeWindowVisualizerCycle(envelope, profileKey = "pattern", durationMs = null) {
+function buildEnvelopeWindowCycle(envelope, profileKey = "pattern", durationMs = null, sampleCount = 128) {
   const envelopeType = getEnvelopeType(envelope, profileKey);
   const duration = Math.max(1, Number(durationMs) || 1);
   if (isEnvelopeWindowType(envelopeType)) {
-    const curve = createEnvelopeWindowCurve(envelopeType, envelope, 1, 128);
+    const curve = createEnvelopeWindowCurve(envelopeType, envelope, 1, sampleCount);
     return {
       duration,
       points: Array.from(curve, (value, index) => ({
@@ -6020,8 +6090,8 @@ function buildEnvelopeWindowVisualizerCycle(envelope, profileKey = "pattern", du
     }
 
     const sustain = Math.max(0, Math.min(1, (envelope?.sustain ?? 100) / 100));
-    const attackEnd = attack;
-    const decayEnd = attackEnd + decay;
+    const attackEnd = Math.min(duration, attack);
+    const decayEnd = Math.min(duration, attackEnd + decay);
     const releaseStart = Math.max(decayEnd, duration - release);
     return {
       duration,
@@ -6067,7 +6137,7 @@ function buildTrackEnvelopeVisualizerPoints(envelope) {
 
   if (envelopeMode === "loop") {
     const cycleDuration = Math.max(1, 1000 / getEnvelopeLoopSpeed(envelope));
-    const cycle = buildEnvelopeWindowVisualizerCycle(envelope, "grain", cycleDuration);
+    const cycle = buildEnvelopeWindowCycle(envelope, "grain", cycleDuration);
     const cycleCount = 3;
     return {
       duration: cycle.duration * cycleCount,
@@ -6079,7 +6149,7 @@ function buildTrackEnvelopeVisualizerPoints(envelope) {
     };
   }
 
-  const cycle = buildEnvelopeWindowVisualizerCycle(envelope, "pattern");
+  const cycle = buildEnvelopeWindowCycle(envelope, "pattern");
   return { duration: cycle.duration, points: cycle.points };
 }
 
@@ -6162,22 +6232,22 @@ function drawTrackEnvelopeVisualizer(envelope) {
 }
 
 function buildGrainEnvelopeVisualizerPoints(envelope, grainSizeMs) {
-  return buildEnvelopeWindowVisualizerCycle(normalizeGrainEnvelope(envelope), "grain", grainSizeMs);
+  return buildEnvelopeWindowCycle(normalizeGrainEnvelope(envelope), "grain", grainSizeMs);
 }
 
-function drawGrainEnvelopeVisualizer(envelope, grainSizeMs) {
-  if (!(ui.grainEnvelopeVisualizer instanceof HTMLCanvasElement)) return;
-  const context = ui.grainEnvelopeVisualizer.getContext("2d");
+function drawGrainEnvelopeVisualizer(canvas, envelope, grainSizeMs) {
+  if (!(canvas instanceof HTMLCanvasElement)) return;
+  const context = canvas.getContext("2d");
   if (!context) return;
 
-  const { width, height } = ui.grainEnvelopeVisualizer;
+  const { width, height } = canvas;
   const insetX = 12;
   const insetTop = 10;
   const insetBottom = 14;
   const graphWidth = width - insetX * 2;
   const graphHeight = height - insetTop - insetBottom;
   const zeroY = insetTop + graphHeight;
-  const style = getComputedStyle(ui.grainEnvelopeVisualizer);
+  const style = getComputedStyle(canvas);
   const trackColor = style.getPropertyValue("--accent").trim() || "#4fc4b8";
   const accentColor = style.getPropertyValue("--accent-3").trim() || "#ffaf5f";
   const shape = buildGrainEnvelopeVisualizerPoints(envelope ?? createDefaultGrainEnvelope(), grainSizeMs);
@@ -8575,6 +8645,7 @@ function openEffectLibrary(chip) {
   state.selectedEffectSlot = address;
   syncPatternEffectSettingsPanel();
   renderEffectsMatrix();
+  writeStoredSession({ touch: false });
   const choices = Object.entries(EFFECT_LABELS);
   if (slot) choices.push(["", "Remove effect"]);
   const menu = ui.effectLibrary;
@@ -9188,6 +9259,24 @@ function bindSampleProcessingControls(controls) {
   controls.bitDepth?.addEventListener("input", () => updateSelectedVoice({ chopBitDepth: Number(controls.bitDepth.value) }));
 }
 
+function bindGrainEnvelopeControls(root, prefix, update) {
+  const type = root.querySelector(`#${prefix}-type`);
+  type.addEventListener("change", () => update({ type: type.value }));
+  for (const [key, suffix] of GRAIN_ENVELOPE_FIELDS) {
+    const input = root.querySelector(`#${prefix}-${suffix}`);
+    input.addEventListener("input", () => update({ [key]: Number(input.value) }));
+  }
+}
+
+function syncGrainEnvelopeControls(root, prefix, envelope, durationMs) {
+  root.querySelector(`#${prefix}-type`).value = envelope.type;
+  for (const [key, suffix, type, format] of GRAIN_ENVELOPE_FIELDS) {
+    syncSliderValue(root, `#${prefix}-${suffix}`, envelope[key], format(envelope[key]));
+    root.querySelector(`#${prefix}-${suffix}-field`).classList.toggle("ui-hidden", envelope.type !== type);
+  }
+  drawGrainEnvelopeVisualizer(root.querySelector(`#${prefix}-visualizer`), envelope, durationMs);
+}
+
 function updateSelectedVoiceGrainEnvelope(patch) {
   const currentEnvelope = normalizeGrainEnvelope(getSelectedVoice().grainEnvelope);
   updateSelectedVoice({
@@ -9222,28 +9311,7 @@ function syncUi() {
   ui.grainFocusValue.textContent = `${Math.round(voice.grainFocus)}ms`;
   ui.grainStereoSpread.value = String(voice.grainStereoSpread);
   ui.grainStereoSpreadValue.textContent = `${Math.round(voice.grainStereoSpread)}%`;
-  const grainEnvelope = normalizeGrainEnvelope(voice.grainEnvelope);
-  ui.grainEnvelopeType.value = grainEnvelope.type;
-  ui.grainEnvelopeAttack.value = String(grainEnvelope.attack);
-  ui.grainEnvelopeAttackValue.textContent = formatGrainEnvelopeMs(grainEnvelope.attack);
-  ui.grainEnvelopeDecay.value = String(grainEnvelope.decay);
-  ui.grainEnvelopeDecayValue.textContent = formatGrainEnvelopeMs(grainEnvelope.decay);
-  ui.grainEnvelopeSustain.value = String(grainEnvelope.sustain);
-  ui.grainEnvelopeSustainValue.textContent = `${grainEnvelope.sustain}%`;
-  ui.grainEnvelopeRelease.value = String(grainEnvelope.release);
-  ui.grainEnvelopeReleaseValue.textContent = formatGrainEnvelopeMs(grainEnvelope.release);
-  ui.grainEnvelopeGaussianWidth.value = String(grainEnvelope.gaussianWidth);
-  ui.grainEnvelopeGaussianWidthValue.textContent = `${grainEnvelope.gaussianWidth}%`;
-  ui.grainEnvelopeTukeyTaper.value = String(grainEnvelope.tukeyTaper);
-  ui.grainEnvelopeTukeyTaperValue.textContent = `${grainEnvelope.tukeyTaper}%`;
-  const showAdsrEnvelopeControls = grainEnvelope.type === "adsr";
-  ui.grainEnvelopeAttackField?.classList.toggle("ui-hidden", !showAdsrEnvelopeControls);
-  ui.grainEnvelopeDecayField?.classList.toggle("ui-hidden", !showAdsrEnvelopeControls);
-  ui.grainEnvelopeSustainField?.classList.toggle("ui-hidden", !showAdsrEnvelopeControls);
-  ui.grainEnvelopeReleaseField?.classList.toggle("ui-hidden", !showAdsrEnvelopeControls);
-  ui.grainEnvelopeGaussianWidthField?.classList.toggle("ui-hidden", grainEnvelope.type !== "gaussian");
-  ui.grainEnvelopeTukeyTaperField?.classList.toggle("ui-hidden", grainEnvelope.type !== "tukey");
-  drawGrainEnvelopeVisualizer(grainEnvelope, voice.grainSize);
+  syncGrainEnvelopeControls(ui.sharedVoiceEnvelopeGroup, "grain-envelope", normalizeGrainEnvelope(voice.grainEnvelope), voice.grainSize);
   ui.grainReverseToggle?.classList.toggle("active", voice.reverse);
   ui.grainReverseToggle?.setAttribute("aria-pressed", String(voice.reverse));
   ui.grainReverseToggle?.setAttribute("aria-label", `Reverse playback ${voice.reverse ? "on" : "off"}`);
@@ -9363,7 +9431,7 @@ function syncUi() {
   const synthMode = voice.mode === "synth";
   const fmMode = voice.mode === "fm";
   const chopMode = voice.mode === "chop";
-  const sharedVoiceEnvelope = document.querySelector("#shared-voice-envelope-group");
+  const sharedVoiceEnvelope = ui.sharedVoiceEnvelopeGroup;
   const grainEnvelopeSlot = document.querySelector("#grain-envelope-slot");
   const chopEnvelopeSlot = document.querySelector("#chop-envelope-slot");
   if (sharedVoiceEnvelope && grainEnvelopeSlot && chopEnvelopeSlot) {
@@ -10151,13 +10219,7 @@ ui.grainSize.addEventListener("input", () => updateSelectedVoice({ grainSize: Nu
 ui.grainSpacing.addEventListener("input", () => updateSelectedVoice({ grainSpacing: Number(ui.grainSpacing.value) }));
 ui.grainFocus.addEventListener("input", () => updateSelectedVoice({ grainFocus: Number(ui.grainFocus.value) }));
 ui.grainStereoSpread.addEventListener("input", () => updateSelectedVoice({ grainStereoSpread: Number(ui.grainStereoSpread.value) }));
-ui.grainEnvelopeType.addEventListener("change", () => updateSelectedVoiceGrainEnvelope({ type: ui.grainEnvelopeType.value }));
-ui.grainEnvelopeAttack.addEventListener("input", () => updateSelectedVoiceGrainEnvelope({ attack: Number(ui.grainEnvelopeAttack.value) }));
-ui.grainEnvelopeDecay.addEventListener("input", () => updateSelectedVoiceGrainEnvelope({ decay: Number(ui.grainEnvelopeDecay.value) }));
-ui.grainEnvelopeSustain.addEventListener("input", () => updateSelectedVoiceGrainEnvelope({ sustain: Number(ui.grainEnvelopeSustain.value) }));
-ui.grainEnvelopeRelease.addEventListener("input", () => updateSelectedVoiceGrainEnvelope({ release: Number(ui.grainEnvelopeRelease.value) }));
-ui.grainEnvelopeGaussianWidth.addEventListener("input", () => updateSelectedVoiceGrainEnvelope({ gaussianWidth: Number(ui.grainEnvelopeGaussianWidth.value) }));
-ui.grainEnvelopeTukeyTaper.addEventListener("input", () => updateSelectedVoiceGrainEnvelope({ tukeyTaper: Number(ui.grainEnvelopeTukeyTaper.value) }));
+bindGrainEnvelopeControls(ui.sharedVoiceEnvelopeGroup, "grain-envelope", updateSelectedVoiceGrainEnvelope);
 ui.pitch?.addEventListener("input", () => updateSelectedVoice({ pitch: Number(ui.pitch.value) }));
 ui.synthWave.addEventListener("change", () => updateSelectedVoice({ synthWave: ui.synthWave.value }));
 ui.synthWaveShape.addEventListener("input", () => updateSelectedVoice({ synthWaveShape: Number(ui.synthWaveShape.value) }));

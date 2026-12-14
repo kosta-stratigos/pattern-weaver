@@ -1677,18 +1677,27 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .pattern-effect-settings-body > .radio-group,
-.momentary-crackle-settings-layout {
+.dropout-settings-layout {
   grid-column: 1 / -1;
 }
 
-.momentary-crackle-settings-layout {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.dropout-settings-layout {
+  display: flex;
+  flex-wrap: wrap;
   gap: 10px;
-  align-items: start;
+  align-items: flex-start;
 }
 
-.momentary-settings-subgroup {
+.dropout-settings-column {
+  flex: 1;
+  min-width: min(100%, 130px);
+}
+
+.dropout-settings-column:last-child {
+  min-width: min(100%, 250px);
+}
+
+.dropout-settings-group {
   display: grid;
   gap: 10px;
   min-width: 0;
@@ -1698,13 +1707,19 @@ input[type="range"]::-moz-range-thumb {
   background: rgba(255, 255, 255, 0.018);
 }
 
-.momentary-settings-subgroup h4 {
+.dropout-settings-group h4 {
   margin: 0;
   font-family: var(--font-display);
   font-size: 0.68rem;
   letter-spacing: 0.08em;
   color: var(--muted);
   text-transform: uppercase;
+}
+
+.dropout-control-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
 }
 
 .workspace-panel-pattern-switcher {
@@ -2829,10 +2844,6 @@ input[type="range"]::-moz-range-thumb {
   .clock-ribbon-field {
     grid-template-columns: 1fr;
     gap: 4px;
-  }
-
-  .momentary-crackle-settings-layout {
-    grid-template-columns: 1fr;
   }
 }
 

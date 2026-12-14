@@ -9,9 +9,9 @@ sequencing and composition.
 Keep the project lightweight unless there is a strong reason to add dependencies.
 Prefer focused prototype improvements over broad architectural refactors.
 
-The user is currently the only user. Backwards compatibility with saved voices and
-saved sessions is not very important; prefer keeping the codebase clean and lean over
-preserving legacy fields or migration paths for older local saves.
+The user is currently the only user. Prioritize rapid iteration and a lean codebase
+during the prototype phase. Backward compatibility for older saved sessions and
+saved voices is optional, including legacy fields and migration paths.
 
 The primary use environment is a laptop with a larger attached monitor. Do not spend
 much effort optimizing for small responsive layouts, and do not prioritize mobile
@@ -56,10 +56,14 @@ shape at the configured speed.
 
 Each track pattern stores four ordered effect slots. The Effects tab shows the
 pattern routed to each track’s audio bus, including Composer assignments. Enabled
-audio processors run in slot order before track mix controls. Crackle, Stutter, and
-Glitch run while their slots are enabled. Stutter processes audio while the sequencer
-continues to advance. Spin uses its Direction control while enabled. Spin and Glitch
-pitch modulation operate on the voice before it enters the audio chain.
+audio processors run in slot order before track mix controls. Dropout has separate
+timing and envelope windows for input attenuation and noise bursts. Stutter processes
+audio while the sequencer continues to advance. Spin uses its Direction control while
+enabled. Spin and Glitch pitch modulation operate on the voice before it enters the
+audio chain.
+
+Reuse the shared slider and value-field styles throughout the app. Place each slider
+readout to the right of its track, including when multiple sliders share a row.
 
 ## Session handoff
 
